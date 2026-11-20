@@ -84,7 +84,12 @@ Plans:
 
 Plans:
 
+**Wave 1**
+
 - [ ] 03-01: Injeção de content script, verificação de sessão e seleção resiliente da ferramenta Deep Research.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 03-02: Injeção sintética do prompt, submissão e observador com clique automático no plano de pesquisa.
 
 ### Phase 4: Monitoramento Contínuo, Extração de Markdown & Entrega
