@@ -9,9 +9,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Backend & Task Queue
 
-- [ ] **API-01**: Servidor FastAPI com banco SQLite local gerenciando ciclo de vida das tarefas (`pendente`, `em_progresso`, `concluida`, `falha`).
-- [ ] **API-02**: Endpoint `POST /tarefas` para enfileiramento de novos prompts de pesquisa e `GET /tarefas/{id}` para consulta de status e relatório.
-- [ ] **API-03**: Endpoints para a extensão: `GET /proxima-tarefa` (atômico), `POST /concluir-tarefa` (recebe Markdown + fontes) e `POST /falha-tarefa` (reporta erros).
+- [x] **API-01**: Servidor FastAPI com banco SQLite local gerenciando ciclo de vida das tarefas (`pendente`, `em_progresso`, `concluida`, `falha`).
+- [x] **API-02**: Endpoint `POST /tarefas` para enfileiramento de novos prompts de pesquisa e `GET /tarefas/{id}` para consulta de status e relatório.
+- [x] **API-03**: Endpoints para a extensão: `GET /proxima-tarefa` (atômico), `POST /concluir-tarefa` (recebe Markdown + fontes) e `POST /falha-tarefa` (reporta erros).
 
 ### Chrome Extension Infrastructure
 

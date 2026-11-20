@@ -37,11 +37,11 @@ Este roadmap estrutura a construção de uma ponte 100% autônoma entre uma fila
 Plans:
 **Wave 1**
 
-- [ ] 01-01: Modelagem de dados SQLite, schemas Pydantic e configuração da aplicação FastAPI.
+- [x] 01-01: Modelagem de dados SQLite, schemas Pydantic e configuração da aplicação FastAPI.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 01-02: Implementação dos endpoints da fila, lógica de transição de estados e testes com pytest.
+- [x] 01-02: Implementação dos endpoints da fila, lógica de transição de estados e testes com pytest.
 
 ### Phase 2: Fundação da Extensão Chrome MV3 & Conexão Localhost
 
