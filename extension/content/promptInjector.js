@@ -50,12 +50,14 @@ export function findSendButton(doc = typeof document !== "undefined" ? document 
  * @param {string} promptText Texto do prompt a ser enviado
  * @param {Document} doc
  * @param {number} waitTimeoutMs Tempo máximo para aguardar botão de envio habilitado
+ * @param {object} options Opções adicionais de temporização (ex: preClickDelayMs)
  * @returns {Promise<{ submitted: boolean, method: "button" | "enter" }>}
  */
 export async function injectAndSubmitPrompt(
   promptText,
   doc = typeof document !== "undefined" ? document : null,
-  waitTimeoutMs = 3000
+  waitTimeoutMs = 3000,
+  options = {}
 ) {
   if (!doc) {
     throw new Error("DOCUMENT_NOT_AVAILABLE");
@@ -121,12 +123,25 @@ export async function injectAndSubmitPrompt(
   }
 
   if (isButtonUsable && sendBtn) {
-    // Despacha cadeia de eventos de ponteiro e clique para máxima fidelidade com interação humana
-    const mouseEvents = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
-    for (const evType of mouseEvents) {
-      const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
-      sendBtn.dispatchEvent(new MouseEventClass(evType, { bubbles: true, cancelable: true }));
+    // Atraso intencional antes de clicar no botão de busca (ritmo humano e estabilização do prompt no Gemini)
+    const preClickDelayMs = isNodeTest ? 5 : (typeof options?.preClickDelayMs === "number" ? options.preClickDelayMs : 1500);
+    if (preClickDelayMs > 0) {
+      console.log(`[Bridge CS] Desacelerando ritmo: aguardando ${preClickDelayMs}ms antes de acionar a busca...`);
+      await new Promise((r) => setTimeout(r, preClickDelayMs));
     }
+
+    // Despacha cadeia de eventos de ponteiro e clique com intervalo humano de pressão
+    const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
+    sendBtn.dispatchEvent(new MouseEventClass("pointerdown", { bubbles: true, cancelable: true }));
+    sendBtn.dispatchEvent(new MouseEventClass("mousedown", { bubbles: true, cancelable: true }));
+
+    const clickHoldDelayMs = isNodeTest ? 2 : 100;
+    await new Promise((r) => setTimeout(r, clickHoldDelayMs));
+
+    sendBtn.dispatchEvent(new MouseEventClass("pointerup", { bubbles: true, cancelable: true }));
+    sendBtn.dispatchEvent(new MouseEventClass("mouseup", { bubbles: true, cancelable: true }));
+    sendBtn.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true }));
+
     if (typeof sendBtn.click === "function") {
       sendBtn.click();
     }

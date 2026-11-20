@@ -120,8 +120,8 @@ describe("content.js: Orquestração integrada do Content Script", () => {
 
     assert.equal(result.success, true);
     assert.equal(result.taskId, "task-auto-123");
-    // Por padrão a seleção de ferramenta é acionada
-    assert.equal(toolClicked, true);
+    // Por padrão a pesquisa direta é feita sem clicar em ferramentas
+    assert.equal(toolClicked, false);
     assert.equal(sendClicked, true);
     assert.equal(approveClicked, true);
 

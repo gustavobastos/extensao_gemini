@@ -74,15 +74,14 @@ export async function runContentAutomation(options = {}) {
     // Aguarda estabilização da sessão SPA e conexão dos serviços de busca do Google
     await waitForSessionReadiness(options.readinessDelayMs);
 
-    // 3. Ativação da ferramenta Deep Research (habilitada por padrão, com fallback resiliente)
-    const shouldSelectTool = options.enableToolSelection !== false;
-    if (shouldSelectTool) {
+    // 3. Ativação de ferramentas (desativada por padrão a pedido do usuário; pesquisa direta no chat)
+    if (options.enableToolSelection === true) {
       const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 4000);
       const toolRes = await selectDeepResearch(doc, toolTimeout);
       if (toolRes.success) {
-        console.log(`[Bridge CS] Ferramenta Deep Research ativada com sucesso.`);
+        console.log(`[Bridge CS] Ferramenta selecionada com sucesso.`);
       } else {
-        console.warn(`[Bridge CS] Ferramenta Deep Research não localizada no DOM (${toolRes.error}). Prosseguindo no chat padrão com busca web.`);
+        console.warn(`[Bridge CS] Ferramenta não localizada no DOM (${toolRes.error}). Prosseguindo com pesquisa direta.`);
         if (options.requireTool) {
           if (chromeApi?.runtime?.sendMessage) {
             await chromeApi.runtime.sendMessage({
@@ -96,11 +95,11 @@ export async function runContentAutomation(options = {}) {
         }
       }
     } else {
-      console.log(`[Bridge CS] Passo de seleção da ferramenta Deep Research ignorado por configuração.`);
+      console.log(`[Bridge CS] Pesquisa direta iniciada (sem clicar em ferramentas ou menus adicionais).`);
     }
 
-    // 4. Injeção e submissão do prompt sintético
-    await injectAndSubmitPrompt(task.activePrompt, doc);
+    // 4. Injeção e submissão do prompt com ritmo humano e desaceleração antes do clique
+    await injectAndSubmitPrompt(task.activePrompt, doc, options.sendTimeoutMs, options);
     console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);
 
     // 5. Observação e aprovação autônoma do plano (ou detecção de resposta direta)

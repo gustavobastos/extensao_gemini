@@ -186,7 +186,7 @@
     }
     return null;
   }
-  async function injectAndSubmitPrompt(promptText, doc = typeof document !== "undefined" ? document : null, waitTimeoutMs = 3e3) {
+  async function injectAndSubmitPrompt(promptText, doc = typeof document !== "undefined" ? document : null, waitTimeoutMs = 3e3, options = {}) {
     if (!doc) {
       throw new Error("DOCUMENT_NOT_AVAILABLE");
     }
@@ -234,11 +234,19 @@
       isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
     }
     if (isButtonUsable && sendBtn) {
-      const mouseEvents = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
-      for (const evType of mouseEvents) {
-        const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : typeof CustomEvent !== "undefined" ? CustomEvent : Event;
-        sendBtn.dispatchEvent(new MouseEventClass(evType, { bubbles: true, cancelable: true }));
+      const preClickDelayMs = isNodeTest2 ? 5 : typeof options?.preClickDelayMs === "number" ? options.preClickDelayMs : 1500;
+      if (preClickDelayMs > 0) {
+        console.log(`[Bridge CS] Desacelerando ritmo: aguardando ${preClickDelayMs}ms antes de acionar a busca...`);
+        await new Promise((r) => setTimeout(r, preClickDelayMs));
       }
+      const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : typeof CustomEvent !== "undefined" ? CustomEvent : Event;
+      sendBtn.dispatchEvent(new MouseEventClass("pointerdown", { bubbles: true, cancelable: true }));
+      sendBtn.dispatchEvent(new MouseEventClass("mousedown", { bubbles: true, cancelable: true }));
+      const clickHoldDelayMs = isNodeTest2 ? 2 : 100;
+      await new Promise((r) => setTimeout(r, clickHoldDelayMs));
+      sendBtn.dispatchEvent(new MouseEventClass("pointerup", { bubbles: true, cancelable: true }));
+      sendBtn.dispatchEvent(new MouseEventClass("mouseup", { bubbles: true, cancelable: true }));
+      sendBtn.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true }));
       if (typeof sendBtn.click === "function") {
         sendBtn.click();
       }
@@ -960,14 +968,13 @@ ${this._renderTable(node)}
     try {
       console.log(`[Bridge CS] Iniciando automa\xE7\xE3o para tarefa ${task.activeTaskId}...`);
       await waitForSessionReadiness(options.readinessDelayMs);
-      const shouldSelectTool = options.enableToolSelection !== false;
-      if (shouldSelectTool) {
+      if (options.enableToolSelection === true) {
         const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 4e3);
         const toolRes = await selectDeepResearch(doc, toolTimeout);
         if (toolRes.success) {
-          console.log(`[Bridge CS] Ferramenta Deep Research ativada com sucesso.`);
+          console.log(`[Bridge CS] Ferramenta selecionada com sucesso.`);
         } else {
-          console.warn(`[Bridge CS] Ferramenta Deep Research n\xE3o localizada no DOM (${toolRes.error}). Prosseguindo no chat padr\xE3o com busca web.`);
+          console.warn(`[Bridge CS] Ferramenta n\xE3o localizada no DOM (${toolRes.error}). Prosseguindo com pesquisa direta.`);
           if (options.requireTool) {
             if (chromeApi?.runtime?.sendMessage) {
               await chromeApi.runtime.sendMessage({
@@ -981,9 +988,9 @@ ${this._renderTable(node)}
           }
         }
       } else {
-        console.log(`[Bridge CS] Passo de sele\xE7\xE3o da ferramenta Deep Research ignorado por configura\xE7\xE3o.`);
+        console.log(`[Bridge CS] Pesquisa direta iniciada (sem clicar em ferramentas ou menus adicionais).`);
       }
-      await injectAndSubmitPrompt(task.activePrompt, doc);
+      await injectAndSubmitPrompt(task.activePrompt, doc, options.sendTimeoutMs, options);
       console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);
       const planTimeout = options.planTimeoutMs || 6e4;
       const planRes = await watchAndApprovePlan(doc.body, planTimeout, { allowDirectResponse: options.allowDirectResponse !== false });
