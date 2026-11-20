@@ -38,7 +38,7 @@ export function createChromeMock() {
   const tabs = new Map();
   let nextTabId = 100;
 
-  return {
+  const mock = {
     _reset() {
       for (const k of Object.keys(store)) delete store[k];
       alarms.clear();
@@ -170,10 +170,15 @@ export function createChromeMock() {
       remove(tabId, callback) {
         const existed = tabs.delete(tabId);
         if (!existed) {
-          // Chrome lança runtime.lastError se a aba não existir
           const err = new Error(`No tab with id: ${tabId}`);
           if (callback) {
-            // callback with lastError
+            mock.runtime.lastError = err;
+            try {
+              callback();
+            } finally {
+              mock.runtime.lastError = null;
+            }
+            return Promise.resolve();
           }
           return Promise.reject(err);
         }
@@ -185,6 +190,15 @@ export function createChromeMock() {
         const tab = tabs.get(tabId);
         if (!tab) {
           const err = new Error(`No tab with id: ${tabId}`);
+          if (callback) {
+            mock.runtime.lastError = err;
+            try {
+              callback(undefined);
+            } finally {
+              mock.runtime.lastError = null;
+            }
+            return Promise.resolve(undefined);
+          }
           return Promise.reject(err);
         }
         if (callback) callback(tab);
@@ -196,4 +210,6 @@ export function createChromeMock() {
       }
     }
   };
+
+  return mock;
 }

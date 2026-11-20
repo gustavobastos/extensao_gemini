@@ -1,0 +1,149 @@
+import test, { beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { createChromeMock } from "./mocks/chrome.js";
+import { ALARM_NAME, POLL_INTERVAL_MINUTES } from "../background/config.js";
+import { getState, setState } from "../background/state.js";
+
+const chromeMock = createChromeMock();
+globalThis.chrome = chromeMock;
+
+const originalFetch = globalThis.fetch;
+
+// Importação dinâmica para garantir que globalThis.chrome já esteja definido
+const { handlePollTick, handleTabRemoved, initExtension } = await import("../background/background.js");
+
+beforeEach(() => {
+  chromeMock._reset();
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+test("Service Worker: initExtension registra alarme corretamente", async () => {
+  await initExtension();
+
+  const alarms = chromeMock.alarms._getAlarms();
+  assert.equal(alarms.has(ALARM_NAME), true);
+  const registered = alarms.get(ALARM_NAME);
+  assert.equal(registered.periodInMinutes, POLL_INTERVAL_MINUTES);
+});
+
+test("Service Worker: handlePollTick quando fila vazia não abre abas", async () => {
+  globalThis.fetch = async () => ({
+    status: 204,
+    ok: true
+  });
+
+  await handlePollTick();
+
+  const tabs = chromeMock.tabs._getTabs();
+  assert.equal(tabs.size, 0);
+
+  const state = await getState();
+  assert.equal(state.activeTaskId, null);
+  assert.equal(state.status, "IDLE");
+});
+
+test("Service Worker: handlePollTick com tarefa abre aba em background e atualiza estado", async () => {
+  const task = { id: "task-001", prompt: "Pesquisa de Mercado", status: "PENDING" };
+
+  globalThis.fetch = async (url) => {
+    if (url.includes("/proxima-tarefa")) {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => task
+      };
+    }
+    return { status: 404, ok: false };
+  };
+
+  await handlePollTick();
+
+  // Verifica se a aba foi aberta com active: false
+  const tabs = chromeMock.tabs._getTabs();
+  assert.equal(tabs.size, 1);
+  const [openedTab] = tabs.values();
+  assert.equal(openedTab.active, false);
+  assert.match(openedTab.url, /gemini\.google\.com/);
+
+  // Verifica persistência no storage
+  const state = await getState();
+  assert.equal(state.activeTaskId, "task-001");
+  assert.equal(state.activePrompt, "Pesquisa de Mercado");
+  assert.equal(state.activeTabId, openedTab.id);
+  assert.equal(state.status, "TAB_OPENED");
+});
+
+test("Service Worker: concorrência em handlePollTick respeita tarefa já ativa", async () => {
+  // Configura estado simulando tarefa em execução e aba aberta
+  const openedTab = await chromeMock.tabs.create({ url: "https://gemini.google.com/app", active: false });
+  await setState({
+    activeTaskId: "task-in-progress",
+    activeTabId: openedTab.id,
+    status: "PROCESSING"
+  });
+
+  let fetchCalled = false;
+  globalThis.fetch = async () => {
+    fetchCalled = true;
+    return { status: 200, ok: true, json: async () => ({ id: "task-new" }) };
+  };
+
+  await handlePollTick();
+
+  assert.equal(fetchCalled, false, "fetchNextTask não deveria ser chamado quando já há tarefa ativa com aba aberta");
+  const tabs = chromeMock.tabs._getTabs();
+  assert.equal(tabs.size, 1, "Nenhuma aba adicional deve ser aberta");
+});
+
+test("Service Worker: handleTabRemoved detecta fechamento da aba ativa e notifica falha", async () => {
+  await setState({
+    activeTaskId: "task-999",
+    activeTabId: 555,
+    status: "TAB_OPENED"
+  });
+
+  let reportedFailure = null;
+  globalThis.fetch = async (url, options) => {
+    if (url.includes("/falha-tarefa")) {
+      reportedFailure = JSON.parse(options.body);
+      return { status: 200, ok: true, json: async () => ({}) };
+    }
+    return { status: 404, ok: false };
+  };
+
+  // Simula fechamento da aba ativa
+  await handleTabRemoved(555);
+
+  assert.ok(reportedFailure, "reportTaskFailure deve ser invocado");
+  assert.equal(reportedFailure.task_id, "task-999");
+  assert.equal(reportedFailure.erro, "TAB_CLOSED_PREMATURELY");
+
+  // Estado deve ter sido limpo
+  const state = await getState();
+  assert.equal(state.activeTaskId, null);
+  assert.equal(state.activeTabId, null);
+  assert.equal(state.status, "IDLE");
+});
+
+test("Service Worker: handleTabRemoved ignora fechamento de aba não relacionada", async () => {
+  await setState({
+    activeTaskId: "task-999",
+    activeTabId: 555,
+    status: "TAB_OPENED"
+  });
+
+  let failureCalled = false;
+  globalThis.fetch = async () => {
+    failureCalled = true;
+    return { status: 200, ok: true };
+  };
+
+  await handleTabRemoved(777); // Outra aba
+
+  assert.equal(failureCalled, false);
+  const state = await getState();
+  assert.equal(state.activeTaskId, "task-999");
+});

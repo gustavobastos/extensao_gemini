@@ -1,5 +1,105 @@
 /**
- * Stub inicial do Service Worker de background.
- * Será expandido no Plan 02-02.
+ * Service Worker principal da Extensão Chrome Manifest V3.
+ * Orquestra o ciclo de polling via chrome.alarms, comunicação com o backend e ciclo de vida de abas.
  */
-console.log("[Bridge SW] Service Worker inicializado.");
+import { ALARM_NAME, POLL_INTERVAL_MINUTES } from "./config.js";
+import { getState, setState, clearActiveTaskState } from "./state.js";
+import { fetchNextTask, reportTaskFailure } from "./api.js";
+import { openGeminiTab, isTabOpen } from "./tabManager.js";
+
+/**
+ * Trata o evento de alarme para consultar novas tarefas na fila do backend local.
+ */
+export async function handlePollTick() {
+  const state = await getState();
+
+  // Verifica se já existe uma tarefa em processamento
+  if (state.activeTaskId) {
+    if (state.activeTabId) {
+      const tabStillOpen = await isTabOpen(state.activeTabId);
+      if (tabStillOpen) {
+        console.log(`[Bridge SW] Tarefa ${state.activeTaskId} já em andamento. Ignorando polling.`);
+        return;
+      }
+      // Se a aba foi fechada enquanto o Service Worker estava suspenso
+      console.warn(`[Bridge SW] Aba ${state.activeTabId} da tarefa ${state.activeTaskId} não está mais aberta.`);
+      await handleTabRemoved(state.activeTabId);
+      return;
+    }
+  }
+
+  // Nenhuma tarefa em andamento, consulta a fila
+  const task = await fetchNextTask();
+  if (!task || !task.id) {
+    return; // Fila vazia ou backend indisponível
+  }
+
+  console.log(`[Bridge SW] Tarefa recebida: ${task.id}. Abrindo aba do Gemini...`);
+
+  try {
+    const tab = await openGeminiTab();
+    await setState({
+      activeTaskId: task.id,
+      activePrompt: task.prompt,
+      activeTabId: tab.id,
+      status: "TAB_OPENED",
+      startedAt: Date.now()
+    });
+    console.log(`[Bridge SW] Aba aberta (tabId: ${tab.id}) para tarefa ${task.id}.`);
+  } catch (err) {
+    console.error(`[Bridge SW] Falha ao abrir aba para tarefa ${task.id}:`, err);
+    await reportTaskFailure(task.id, "TAB_CREATION_FAILED", `Falha ao criar aba: ${err.message}`);
+    await clearActiveTaskState();
+  }
+}
+
+/**
+ * Trata o fechamento de uma aba no navegador.
+ * Se for a aba ativa da pesquisa, notifica falha ao backend e reseta o estado.
+ * @param {number} closedTabId ID da aba fechada
+ */
+export async function handleTabRemoved(closedTabId) {
+  const state = await getState();
+  if (state.activeTabId && state.activeTabId === closedTabId) {
+    console.warn(`[Bridge SW] Aba da tarefa ${state.activeTaskId} foi fechada prematuramente!`);
+    await reportTaskFailure(
+      state.activeTaskId,
+      "TAB_CLOSED_PREMATURELY",
+      "A aba do Gemini foi encerrada antes da conclusão da pesquisa."
+    );
+    await clearActiveTaskState();
+  }
+}
+
+/**
+ * Registra o alarme de polling quando a extensão é instalada ou atualizada.
+ */
+export async function initExtension() {
+  console.log("[Bridge SW] Registrando ciclo de polling com chrome.alarms...");
+  await chrome.alarms.clear(ALARM_NAME);
+  chrome.alarms.create(ALARM_NAME, {
+    periodInMinutes: POLL_INTERVAL_MINUTES
+  });
+  console.log(`[Bridge SW] Alarme '${ALARM_NAME}' agendado a cada ${POLL_INTERVAL_MINUTES} minutos.`);
+}
+
+// Configuração de listeners em tempo de execução
+if (typeof chrome !== "undefined" && chrome.runtime?.onInstalled) {
+  chrome.runtime.onInstalled.addListener(() => {
+    initExtension().catch((err) => console.error("[Bridge SW] Erro ao inicializar extensão:", err));
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.alarms?.onAlarm) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM_NAME) {
+      handlePollTick().catch((err) => console.error("[Bridge SW] Erro no tick do alarme:", err));
+    }
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.tabs?.onRemoved) {
+  chrome.tabs.onRemoved.addListener((closedTabId) => {
+    handleTabRemoved(closedTabId).catch((err) => console.error("[Bridge SW] Erro no listener de aba removida:", err));
+  });
+}
