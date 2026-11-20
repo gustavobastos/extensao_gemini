@@ -83,10 +83,77 @@ export async function initExtension() {
   console.log(`[Bridge SW] Alarme '${ALARM_NAME}' agendado a cada ${POLL_INTERVAL_MINUTES} minutos.`);
 }
 
+/**
+ * Trata mensagens enviadas pelo Content Script via chrome.runtime.sendMessage.
+ * Coordena mudanças de estado e reporte de falhas.
+ * @param {object} message
+ * @param {object} sender
+ * @returns {Promise<any>}
+ */
+export async function handleRuntimeMessage(message, sender) {
+  if (!message || !message.type) return undefined;
+
+  const state = await getState();
+
+  switch (message.type) {
+    case "GET_ACTIVE_TASK":
+      return {
+        activeTaskId: state.activeTaskId,
+        activePrompt: state.activePrompt,
+        status: state.status
+      };
+
+    case "AUTH_REQUIRED":
+      console.warn(`[Bridge SW] Falha de autenticação detectada no Gemini Web: ${message.reason}`);
+      if (state.activeTaskId) {
+        await reportTaskFailure(
+          state.activeTaskId,
+          "AUTH_REQUIRED",
+          "Usuário não autenticado no Gemini Web"
+        );
+        await clearActiveTaskState();
+      }
+      return { received: true };
+
+    case "PLAN_APPROVED":
+      console.log(`[Bridge SW] Plano de pesquisa aprovado automaticamente para tarefa ${message.taskId || state.activeTaskId}.`);
+      await setState({
+        status: "RESEARCH_IN_PROGRESS"
+      });
+      return { received: true, status: "RESEARCH_IN_PROGRESS" };
+
+    case "TASK_FAILED":
+      console.error(`[Bridge SW] Falha reportada pelo content script para tarefa ${state.activeTaskId}:`, message);
+      if (state.activeTaskId) {
+        await reportTaskFailure(
+          state.activeTaskId,
+          message.error || "AUTOMATION_ERROR",
+          message.message || "Falha na automação do DOM"
+        );
+        await clearActiveTaskState();
+      }
+      return { received: true };
+
+    default:
+      return undefined;
+  }
+}
+
 // Configuração de listeners em tempo de execução
 if (typeof chrome !== "undefined" && chrome.runtime?.onInstalled) {
   chrome.runtime.onInstalled.addListener(() => {
     initExtension().catch((err) => console.error("[Bridge SW] Erro ao inicializar extensão:", err));
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    handleRuntimeMessage(message, sender)
+      .then((res) => {
+        if (typeof sendResponse === "function") sendResponse(res);
+      })
+      .catch((err) => console.error("[Bridge SW] Erro no handler de mensagem:", err));
+    return true; // Mantém o canal aberto para resposta assíncrona
   });
 }
 

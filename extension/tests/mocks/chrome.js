@@ -46,12 +46,40 @@ export function createChromeMock() {
       this.alarms.onAlarm.clear();
       this.tabs.onRemoved.clear();
       this.runtime.onInstalled.clear();
+      this.runtime.onMessage.clear();
       this.runtime.lastError = null;
     },
 
     runtime: {
       lastError: null,
-      onInstalled: new EventMock()
+      onInstalled: new EventMock(),
+      onMessage: new EventMock(),
+
+      async sendMessage(message, callback) {
+        let responded = false;
+        let responseData = undefined;
+        const sender = { id: "test-extension-id" };
+
+        for (const listener of this.onMessage.listeners) {
+          const sendResponse = (res) => {
+            responded = true;
+            responseData = res;
+          };
+          const maybePromise = listener(message, sender, sendResponse);
+          if (maybePromise && typeof maybePromise.then === "function") {
+            const asyncRes = await maybePromise;
+            if (asyncRes !== undefined && !responded) {
+              responded = true;
+              responseData = asyncRes;
+            }
+          }
+        }
+
+        if (callback) {
+          callback(responseData);
+        }
+        return responseData;
+      }
     },
 
     storage: {

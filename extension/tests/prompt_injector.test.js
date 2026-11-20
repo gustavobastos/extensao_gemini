@@ -1,0 +1,108 @@
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { setupDOMEnvironment } from "../tests/mocks/dom.js";
+import {
+  findInputElement,
+  findSendButton,
+  injectAndSubmitPrompt
+} from "../content/promptInjector.js";
+
+describe("promptInjector: Injeção sintética de prompt e submissão", () => {
+  beforeEach(() => {
+    setupDOMEnvironment("https://gemini.google.com/app");
+  });
+
+  it("findInputElement localiza div contenteditable dentro de rich-textarea", () => {
+    const { document } = setupDOMEnvironment();
+    const rich = document.createElement("rich-textarea");
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    rich.appendChild(editable);
+    document.body.appendChild(rich);
+
+    const found = findInputElement(document);
+    assert.equal(found, editable);
+  });
+
+  it("findSendButton localiza botão com aria-label Send ou Enviar", () => {
+    const { document } = setupDOMEnvironment();
+    const btn = document.createElement("button");
+    btn.setAttribute("aria-label", "Enviar mensagem");
+    document.body.appendChild(btn);
+
+    const found = findSendButton(document);
+    assert.equal(found, btn);
+  });
+
+  it("injectAndSubmitPrompt foca, insere texto e clica no botão de envio", async () => {
+    const { document } = setupDOMEnvironment();
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    document.body.appendChild(editable);
+
+    const sendBtn = document.createElement("button");
+    sendBtn.setAttribute("aria-label", "Send prompt");
+    let sendClicked = false;
+    sendBtn.addEventListener("click", () => {
+      sendClicked = true;
+    });
+    document.body.appendChild(sendBtn);
+
+    let inputDispatched = false;
+    let changeDispatched = false;
+    editable.addEventListener("input", (e) => {
+      inputDispatched = true;
+      assert.equal(e.data, "Pesquisa IA detalhada");
+      assert.equal(e.bubbles, true);
+    });
+    editable.addEventListener("change", (e) => {
+      changeDispatched = true;
+      assert.equal(e.bubbles, true);
+    });
+
+    const result = await injectAndSubmitPrompt("Pesquisa IA detalhada", document);
+
+    assert.equal(result.submitted, true);
+    assert.equal(result.method, "button");
+    assert.equal(editable.isFocused, true);
+    assert.equal(inputDispatched, true);
+    assert.equal(changeDispatched, true);
+    assert.equal(sendClicked, true);
+    assert.equal(document.executedCommands.some((c) => c.command === "insertText" && c.value === "Pesquisa IA detalhada"), true);
+  });
+
+  it("injectAndSubmitPrompt recorre ao Enter se o botão de envio estiver desabilitado", async () => {
+    const { document } = setupDOMEnvironment();
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    document.body.appendChild(editable);
+
+    const sendBtn = document.createElement("button");
+    sendBtn.setAttribute("aria-label", "Send prompt");
+    sendBtn.setAttribute("disabled", "true");
+    document.body.appendChild(sendBtn);
+
+    let enterPressed = false;
+    editable.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.keyCode === 13) {
+        enterPressed = true;
+      }
+    });
+
+    const result = await injectAndSubmitPrompt("Outra pesquisa", document);
+
+    assert.equal(result.submitted, true);
+    assert.equal(result.method, "enter");
+    assert.equal(enterPressed, true);
+  });
+
+  it("injectAndSubmitPrompt lança erro se não encontrar elemento de entrada", async () => {
+    const { document } = setupDOMEnvironment();
+    await assert.rejects(
+      async () => {
+        await injectAndSubmitPrompt("Texto", document);
+      },
+      { message: "INPUT_ELEMENT_NOT_FOUND" }
+    );
+  });
+});

@@ -1,0 +1,122 @@
+/**
+ * Módulo observador MutationObserver para detecção e aprovação autônoma do plano de pesquisa.
+ * Aguarda a renderização do card de planejamento e aciona o clique no botão de início/confirmação.
+ */
+
+const APPROVAL_KEYWORDS = [
+  "start research",
+  "iniciar pesquisa",
+  "confirmar",
+  "approve plan"
+];
+
+const APPROVAL_SELECTORS = [
+  'button[aria-label*="Start research" i]',
+  'button[aria-label*="Iniciar pesquisa" i]',
+  'button[aria-label*="Confirmar" i]',
+  'button[aria-label*="Approve" i]',
+  'button'
+];
+
+/**
+ * Checa se um botão corresponde a um botão de aprovação válido e habilitado.
+ * @param {MockElement|HTMLElement} btn
+ * @returns {boolean}
+ */
+function isApprovalButton(btn) {
+  if (!btn) return false;
+  if (btn.disabled || btn.hasAttribute?.("disabled")) {
+    return false;
+  }
+
+  const label = (btn.getAttribute?.("aria-label") || "").toLowerCase();
+  const text = (btn.textContent || "").trim().toLowerCase();
+
+  return APPROVAL_KEYWORDS.some((kw) => label.includes(kw) || text.includes(kw));
+}
+
+/**
+ * Procura um botão de aprovação de plano no contêiner especificado.
+ * @param {MockElement|HTMLElement} container
+ * @returns {MockElement|HTMLElement|null}
+ */
+function findApprovalButton(container) {
+  if (!container || typeof container.querySelectorAll !== "function") {
+    return null;
+  }
+
+  for (const selector of APPROVAL_SELECTORS) {
+    const candidates = container.querySelectorAll(selector);
+    for (const btn of candidates) {
+      if (isApprovalButton(btn)) {
+        return btn;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Observa o contêiner aguardando o surgimento do botão de aprovação do plano e executa o clique.
+ * @param {MockElement|HTMLElement} container Contêiner a ser observado (padrão document.body)
+ * @param {number} timeoutMs Tempo máximo de espera antes de abortar
+ * @returns {Promise<{ approved: boolean, buttonText: string }>}
+ */
+export function watchAndApprovePlan(
+  container = typeof document !== "undefined" ? document.body : null,
+  timeoutMs = 60000
+) {
+  return new Promise((resolve, reject) => {
+    if (!container) {
+      return reject(new Error("CONTAINER_NOT_AVAILABLE"));
+    }
+
+    // 1. Verificação inicial síncrona
+    const immediateBtn = findApprovalButton(container);
+    if (immediateBtn) {
+      const text = (immediateBtn.textContent || immediateBtn.getAttribute?.("aria-label") || "").trim();
+      immediateBtn.click();
+      return resolve({ approved: true, buttonText: text });
+    }
+
+    let observer = null;
+    let timer = null;
+
+    const cleanup = () => {
+      if (observer) {
+        observer.disconnect();
+        observer = null;
+      }
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    // 2. Configura MutationObserver para detecção reativa
+    const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : null;
+    if (MutationObserverClass) {
+      observer = new MutationObserver(() => {
+        const btn = findApprovalButton(container);
+        if (btn) {
+          const text = (btn.textContent || btn.getAttribute?.("aria-label") || "").trim();
+          cleanup();
+          btn.click();
+          resolve({ approved: true, buttonText: text });
+        }
+      });
+
+      observer.observe(container, {
+        childList: true,
+        subtree: true
+      });
+    }
+
+    // 3. Timeout de segurança
+    timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("PLAN_APPROVAL_TIMEOUT"));
+    }, timeoutMs);
+  });
+}
