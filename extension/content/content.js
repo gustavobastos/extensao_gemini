@@ -951,7 +951,7 @@ ${content.trim()}
       this.addRule("heading", {
         filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
         replacement: (content, node) => {
-          const level = parseInt(node.tagName.charAt(1), 10) || 1;
+          const level = parseInt((node.tagName || "").charAt(1), 10) || 1;
           const text = content.trim();
           if (!text) return "";
           if (this.options.headingStyle === "setext") {
@@ -993,8 +993,8 @@ ${"#".repeat(level)} ${text}
       });
       this.addRule("code", {
         filter: (node) => {
-          const isCode = node.tagName.toLowerCase() === "code";
-          const isInsidePre = node.parentNode && node.parentNode.tagName.toLowerCase() === "pre";
+          const isCode = node.tagName && node.tagName.toLowerCase() === "code";
+          const isInsidePre = node.parentNode && node.parentNode.tagName && node.parentNode.tagName.toLowerCase() === "pre";
           return isCode && !isInsidePre;
         },
         replacement: (content) => {
@@ -1006,11 +1006,14 @@ ${"#".repeat(level)} ${text}
       this.addRule("pre", {
         filter: ["pre"],
         replacement: (content, node) => {
-          const codeChild = node.children && node.children.find ? node.children.find((c) => c.tagName.toLowerCase() === "code") : null;
+          const children = Array.from(node.children || []);
+          const codeChild = children.find(
+            (c) => c.tagName && c.tagName.toLowerCase() === "code"
+          );
           let lang = "";
           let codeText = "";
           if (codeChild) {
-            const className = codeChild.getAttribute("class") || "";
+            const className = codeChild.getAttribute && codeChild.getAttribute("class") || "";
             const match = className.match(/language-([a-zA-Z0-9_-]+)/);
             if (match) lang = match[1];
             codeText = codeChild.textContent || "";
@@ -1059,9 +1062,9 @@ ${lines}
       this.addRule("link", {
         filter: ["a"],
         replacement: (content, node) => {
-          const href = node.getAttribute("href");
-          const title = node.getAttribute("title");
-          const text = content.trim() || node.textContent.trim();
+          const href = node.getAttribute ? node.getAttribute("href") : "";
+          const title = node.getAttribute ? node.getAttribute("title") : "";
+          const text = (content || "").trim() || (node.textContent || "").trim();
           if (!href) return text;
           if (title) {
             return `[${text}](${href} "${title}")`;
@@ -1072,9 +1075,9 @@ ${lines}
       this.addRule("image", {
         filter: ["img"],
         replacement: (content, node) => {
-          const alt = node.getAttribute("alt") || "";
-          const src = node.getAttribute("src") || "";
-          const title = node.getAttribute("title");
+          const alt = node.getAttribute && node.getAttribute("alt") || "";
+          const src = node.getAttribute && node.getAttribute("src") || "";
+          const title = node.getAttribute && node.getAttribute("title");
           if (!src) return "";
           if (title) {
             return `![${alt}](${src} "${title}")`;
@@ -1094,17 +1097,18 @@ ${content.trim()}
         filter: ["li"],
         replacement: (content, node) => {
           const parent = node.parentNode;
-          const isOrdered = parent && parent.tagName.toLowerCase() === "ol";
+          const isOrdered = parent && parent.tagName && parent.tagName.toLowerCase() === "ol";
           const trimmed = content.trim();
           if (!trimmed) return "";
           let prefix = `${this.options.bulletListMarker} `;
-          if (isOrdered) {
+          if (isOrdered && parent) {
             let index = 1;
-            if (parent.children) {
-              const listItems = parent.children.filter((c) => c.tagName.toLowerCase() === "li");
-              const pos = listItems.indexOf(node);
-              if (pos !== -1) index = pos + 1;
-            }
+            const parentChildren = Array.from(parent.children || []);
+            const listItems = parentChildren.filter(
+              (c) => c.tagName && c.tagName.toLowerCase() === "li"
+            );
+            const pos = listItems.indexOf(node);
+            if (pos !== -1) index = pos + 1;
             prefix = `${index}. `;
           }
           const lines = trimmed.split("\n");
@@ -1127,14 +1131,14 @@ ${this._renderTable(node)}
     }
     _renderTable(tableNode) {
       const rows = [];
-      const trElements = tableNode.querySelectorAll ? tableNode.querySelectorAll("tr") : [];
+      const trElements = tableNode.querySelectorAll ? Array.from(tableNode.querySelectorAll("tr")) : [];
       for (const tr of trElements) {
         const cells = [];
-        const ths = tr.querySelectorAll ? tr.querySelectorAll("th") : [];
-        const tds = tr.querySelectorAll ? tr.querySelectorAll("td") : [];
+        const ths = tr.querySelectorAll ? Array.from(tr.querySelectorAll("th")) : [];
+        const tds = tr.querySelectorAll ? Array.from(tr.querySelectorAll("td")) : [];
         const rowCells = ths.length > 0 ? ths : tds;
         for (const cell of rowCells) {
-          cells.push(cell.textContent.trim().replace(/\|/g, "\\|"));
+          cells.push((cell.textContent || "").trim().replace(/\|/g, "\\|"));
         }
         if (cells.length > 0) {
           rows.push({ isHeader: ths.length > 0, cells });
@@ -1154,8 +1158,7 @@ ${this._renderTable(node)}
         separators.push("---");
       }
       lines.push(`| ${separators.join(" | ")} |`);
-      const startIdx = firstRow.isHeader ? 1 : 1;
-      for (let r = startIdx; r < rows.length; r++) {
+      for (let r = 1; r < rows.length; r++) {
         const row = rows[r];
         const dataCells = [];
         for (let i = 0; i < colCount; i++) {
@@ -1188,13 +1191,16 @@ ${this._renderTable(node)}
     }
     _nodeToMarkdown(node) {
       if (!node) return "";
+      if (node.nodeType === 3) {
+        return node.nodeValue || node.textContent || "";
+      }
       if (this._isIgnored(node)) return "";
-      const children = node.children || [];
+      const childNodes = Array.from(node.childNodes || node.children || []);
       let innerContent = "";
-      if (children.length === 0) {
+      if (childNodes.length === 0) {
         innerContent = node.textContent || "";
       } else {
-        innerContent = children.map((c) => this._nodeToMarkdown(c)).join("");
+        innerContent = childNodes.map((c) => this._nodeToMarkdown(c)).join("");
       }
       const rule = this._findRule(node);
       if (rule) {
@@ -1249,7 +1255,7 @@ ${this._renderTable(node)}
     if (!element || !element.querySelectorAll) return;
     for (const selector of UI_ARTIFACT_SELECTORS) {
       try {
-        const matches = element.querySelectorAll(selector);
+        const matches = Array.from(element.querySelectorAll(selector));
         for (const el of matches) {
           if (typeof el.remove === "function") {
             el.remove();
@@ -1263,21 +1269,46 @@ ${this._renderTable(node)}
   }
   function findReportContainer(rootElement = typeof document !== "undefined" ? document : null) {
     if (!rootElement) return null;
+    const innerSelectors = [
+      ".markdown.markdown-main-panel",
+      "message-content .markdown",
+      "div.markdown",
+      "message-content",
+      ".model-response-text",
+      ".response-content",
+      ".response-container-content",
+      ".response-container"
+    ];
+    for (const sel of innerSelectors) {
+      try {
+        if (typeof rootElement.querySelectorAll === "function") {
+          const matches = Array.from(rootElement.querySelectorAll(sel));
+          if (matches && matches.length > 0) {
+            for (let i = matches.length - 1; i >= 0; i--) {
+              const el = matches[i];
+              const text = (el.innerText || el.textContent || "").trim();
+              if (text.length > 0) {
+                return el;
+              }
+            }
+          }
+        }
+      } catch {
+      }
+    }
     const turnSelectors = [
       "model-response",
       "[data-test-id*='model-response']",
-      ".conversation-container model-response",
-      "div[data-message-author='model']",
-      ".model-turn"
+      ".conversation-container model-response"
     ];
     for (const sel of turnSelectors) {
       try {
         if (typeof rootElement.querySelectorAll === "function") {
-          const turns = rootElement.querySelectorAll(sel);
+          const turns = Array.from(rootElement.querySelectorAll(sel));
           if (turns && turns.length > 0) {
             for (let i = turns.length - 1; i >= 0; i--) {
               const turn = turns[i];
-              const inner = turn.querySelector?.("message-content, .markdown.markdown-main-panel, .markdown, .model-response-text, .response-content");
+              const inner = turn.querySelector?.(".markdown, message-content, .model-response-text, .response-content");
               if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
                 return inner;
               }
@@ -1290,35 +1321,17 @@ ${this._renderTable(node)}
       } catch {
       }
     }
-    const innerSelectors = [
-      ".markdown.markdown-main-panel",
-      "div.markdown",
-      "message-content .markdown",
-      "message-content",
-      ".model-response-text",
-      ".response-content",
-      ".response-container-content",
-      ".response-container"
-    ];
-    for (const sel of innerSelectors) {
-      try {
-        if (typeof rootElement.querySelectorAll === "function") {
-          const matches = rootElement.querySelectorAll(sel);
-          if (matches && matches.length > 0) {
-            for (let i = matches.length - 1; i >= 0; i--) {
-              const el = matches[i];
-              if (el.closest && el.closest("user-query, .user-query, [data-message-author='user']")) {
-                continue;
-              }
-              const text = (el.innerText || el.textContent || "").trim();
-              if (text.length > 0) {
-                return el;
-              }
-            }
-          }
+    try {
+      const mainChat = rootElement.querySelector?.("main, [role='main'], .chat-history, infinite-scroller");
+      if (mainChat) {
+        const paragraphs = Array.from(mainChat.querySelectorAll?.("p") || []);
+        if (paragraphs && paragraphs.length > 0) {
+          const lastP = paragraphs[paragraphs.length - 1];
+          const container = lastP.closest?.(".conversation-container, model-response, message-content, div") || lastP.parentElement;
+          if (container) return container;
         }
-      } catch {
       }
+    } catch {
     }
     for (const sel of innerSelectors) {
       try {
@@ -1354,8 +1367,8 @@ ${this._renderTable(node)}
       console.warn("[Bridge CS] Erro no TurndownService, utilizando fallback de texto estruturado:", err);
     }
     if (!markdown || !markdown.trim()) {
-      const text = clone.innerText || clone.textContent || "";
-      markdown = text.trim();
+      const fallbackText = typeof reportElement.innerText === "string" && reportElement.innerText.trim() ? reportElement.innerText.trim() : (clone.textContent || reportElement.textContent || "").trim();
+      markdown = fallbackText;
     }
     return markdown ? markdown.trim() : "";
   }
@@ -1366,8 +1379,7 @@ ${this._renderTable(node)}
     "accounts.google.com",
     "support.google.com",
     "policies.google.com",
-    "myaccount.google.com",
-    "google.com/url"
+    "myaccount.google.com"
   ];
   function parseAndValidateUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== "string") return null;
@@ -1415,7 +1427,7 @@ ${this._renderTable(node)}
     if (!reportElement || !reportElement.querySelectorAll) {
       return [];
     }
-    const linkElements = reportElement.querySelectorAll("a[href], [data-source-url]");
+    const linkElements = Array.from(reportElement.querySelectorAll("a[href], [data-source-url]"));
     const sourcesMap = /* @__PURE__ */ new Map();
     for (const el of linkElements) {
       const rawHref = el.getAttribute("href") || el.getAttribute("data-source-url");
@@ -1431,7 +1443,9 @@ ${this._renderTable(node)}
         });
       }
     }
-    return Array.from(sourcesMap.values());
+    return Array.from(sourcesMap.values()).filter(
+      (s) => s && typeof s.url === "string" && s.url.startsWith("http")
+    );
   }
 
   // extension/content/orchestrator.js
@@ -1534,7 +1548,7 @@ ${this._renderTable(node)}
       console.log(`[Bridge CS] Pesquisa conclu\xEDda em ${monitorRes.elapsedMs}ms para tarefa ${task.activeTaskId}.`);
       console.log(`[Bridge CS] Localizando cont\xEAiner do relat\xF3rio final no DOM...`);
       const reportEl = findReportContainer(doc);
-      const finalTargetEl = reportEl || doc.body;
+      const finalTargetEl = reportEl || doc.querySelector?.("main") || doc.body;
       const containerForSources = finalTargetEl.closest && finalTargetEl.closest("model-response, .conversation-container") || finalTargetEl;
       const fontes = extractSources(containerForSources);
       console.log(`[Bridge CS] Extra\xEDdas ${fontes.length} fonte(s) para tarefa ${task.activeTaskId}.`);
@@ -1543,6 +1557,12 @@ ${this._renderTable(node)}
         console.warn("[Bridge CS] Relat\xF3rio Markdown gerado est\xE1 vazio! Extraindo texto puro do elemento...");
         const rawText = (finalTargetEl.innerText || finalTargetEl.textContent || "").trim();
         markdown = rawText;
+      }
+      if (!markdown || markdown.trim().length === 0) {
+        const allPs = Array.from(doc.querySelectorAll?.("p") || []).map((p) => (p.innerText || p.textContent || "").trim()).filter(Boolean);
+        if (allPs.length > 0) {
+          markdown = allPs.join("\n\n");
+        }
       }
       const finalMarkdown = markdown && markdown.trim().length > 0 ? markdown.trim() : `[Relat\xF3rio Gemini] Resposta capturada da pesquisa para a tarefa ${task.activeTaskId}`;
       console.log(`[Bridge CS] Relat\xF3rio convertido para Markdown (${finalMarkdown.length} caracteres).`);

@@ -121,7 +121,8 @@ export async function reportTaskFailure(taskId, errorType, errorMessage) {
     if (res.ok) {
       return true;
     }
-    console.warn(`[Bridge API] /falha-tarefa retornou status: ${res.status}`);
+    const errText = typeof res.text === "function" ? await res.text().catch(() => "") : "";
+    console.warn(`[Bridge API] /falha-tarefa retornou status: ${res.status} - ${errText}`);
     return false;
   } catch (err) {
     console.info(`[Bridge API] Erro ao reportar falha da tarefa ${taskId}: ${err.message}`);
@@ -153,10 +154,11 @@ export async function completeTask(taskId, markdown, fontes = []) {
     if (res.ok) {
       return true;
     }
-    console.warn(`[Bridge API] /concluir-tarefa retornou status: ${res.status}`);
+    const errBody = typeof res.text === "function" ? await res.text().catch(() => "") : "";
+    console.error(`[Bridge API] /concluir-tarefa retornou status ${res.status}: ${errBody}`);
     return false;
   } catch (err) {
-    console.info(`[Bridge API] Erro ao concluir tarefa ${taskId}: ${err.message}`);
+    console.error(`[Bridge API] Erro ao concluir tarefa ${taskId}: ${err.message}`);
     return false;
   }
 }

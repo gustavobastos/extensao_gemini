@@ -147,7 +147,7 @@ export async function runContentAutomation(options = {}) {
     // 8. Localiza o contêiner do relatório final no DOM
     console.log(`[Bridge CS] Localizando contêiner do relatório final no DOM...`);
     const reportEl = findReportContainer(doc);
-    const finalTargetEl = reportEl || doc.body;
+    const finalTargetEl = reportEl || doc.querySelector?.("main") || doc.body;
 
     // 9. Extrai fontes estruturadas do relatório (incluindo contêiner pai do turno se disponível)
     const containerForSources = (finalTargetEl.closest && finalTargetEl.closest("model-response, .conversation-container")) || finalTargetEl;
@@ -161,6 +161,15 @@ export async function runContentAutomation(options = {}) {
       const rawText = (finalTargetEl.innerText || finalTargetEl.textContent || "").trim();
       markdown = rawText;
     }
+
+    if (!markdown || markdown.trim().length === 0) {
+      // Busca parágrafos no documento
+      const allPs = Array.from(doc.querySelectorAll?.("p") || []).map(p => (p.innerText || p.textContent || "").trim()).filter(Boolean);
+      if (allPs.length > 0) {
+        markdown = allPs.join("\n\n");
+      }
+    }
+
     const finalMarkdown = (markdown && markdown.trim().length > 0)
       ? markdown.trim()
       : `[Relatório Gemini] Resposta capturada da pesquisa para a tarefa ${task.activeTaskId}`;

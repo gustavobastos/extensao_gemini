@@ -9,8 +9,7 @@ const BLOCKED_HOSTNAMES = [
   "accounts.google.com",
   "support.google.com",
   "policies.google.com",
-  "myaccount.google.com",
-  "google.com/url"
+  "myaccount.google.com"
 ];
 
 /**
@@ -93,7 +92,7 @@ export function extractSources(reportElement, options = {}) {
     return [];
   }
 
-  const linkElements = reportElement.querySelectorAll("a[href], [data-source-url]");
+  const linkElements = Array.from(reportElement.querySelectorAll("a[href], [data-source-url]"));
   const sourcesMap = new Map();
 
   for (const el of linkElements) {
@@ -114,5 +113,8 @@ export function extractSources(reportElement, options = {}) {
     }
   }
 
-  return Array.from(sourcesMap.values());
+  // Garante que todas as fontes emitidas tenham url válida em string para atender o schema Pydantic
+  return Array.from(sourcesMap.values()).filter(
+    (s) => s && typeof s.url === "string" && s.url.startsWith("http")
+  );
 }

@@ -42,7 +42,7 @@ function sanitizeElement(element) {
 
   for (const selector of UI_ARTIFACT_SELECTORS) {
     try {
-      const matches = element.querySelectorAll(selector);
+      const matches = Array.from(element.querySelectorAll(selector));
       for (const el of matches) {
         if (typeof el.remove === "function") {
           el.remove();
@@ -65,23 +65,53 @@ function sanitizeElement(element) {
 export function findReportContainer(rootElement = typeof document !== "undefined" ? document : null) {
   if (!rootElement) return null;
 
-  // 1. Prioridade máxima: localizar o último turno de resposta do modelo (model-response)
+  // 1. Seletores diretos para o bloco de Markdown ou conteúdo textual da resposta do modelo
+  const innerSelectors = [
+    ".markdown.markdown-main-panel",
+    "message-content .markdown",
+    "div.markdown",
+    "message-content",
+    ".model-response-text",
+    ".response-content",
+    ".response-container-content",
+    ".response-container"
+  ];
+
+  // Procura todos os candidatos e pega o último que contenha texto não-vazio
+  for (const sel of innerSelectors) {
+    try {
+      if (typeof rootElement.querySelectorAll === "function") {
+        const matches = Array.from(rootElement.querySelectorAll(sel));
+        if (matches && matches.length > 0) {
+          for (let i = matches.length - 1; i >= 0; i--) {
+            const el = matches[i];
+            const text = (el.innerText || el.textContent || "").trim();
+            if (text.length > 0) {
+              return el;
+            }
+          }
+        }
+      }
+    } catch {
+      // Seletor não compatível, tenta o próximo
+    }
+  }
+
+  // 2. Busca pelo container do último turno do modelo (model-response)
   const turnSelectors = [
     "model-response",
     "[data-test-id*='model-response']",
-    ".conversation-container model-response",
-    "div[data-message-author='model']",
-    ".model-turn"
+    ".conversation-container model-response"
   ];
 
   for (const sel of turnSelectors) {
     try {
       if (typeof rootElement.querySelectorAll === "function") {
-        const turns = rootElement.querySelectorAll(sel);
+        const turns = Array.from(rootElement.querySelectorAll(sel));
         if (turns && turns.length > 0) {
           for (let i = turns.length - 1; i >= 0; i--) {
             const turn = turns[i];
-            const inner = turn.querySelector?.("message-content, .markdown.markdown-main-panel, .markdown, .model-response-text, .response-content");
+            const inner = turn.querySelector?.(".markdown, message-content, .model-response-text, .response-content");
             if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
               return inner;
             }
@@ -96,42 +126,20 @@ export function findReportContainer(rootElement = typeof document !== "undefined
     }
   }
 
-  // 2. Seletores diretos para o bloco de Markdown ou conteúdo textual da resposta do modelo fora de user-query
-  const innerSelectors = [
-    ".markdown.markdown-main-panel",
-    "div.markdown",
-    "message-content .markdown",
-    "message-content",
-    ".model-response-text",
-    ".response-content",
-    ".response-container-content",
-    ".response-container"
-  ];
-
-  // Procura todos os candidatos e pega o último que contenha texto não-vazio e não seja de usuário
-  for (const sel of innerSelectors) {
-    try {
-      if (typeof rootElement.querySelectorAll === "function") {
-        const matches = rootElement.querySelectorAll(sel);
-        if (matches && matches.length > 0) {
-          for (let i = matches.length - 1; i >= 0; i--) {
-            const el = matches[i];
-            if (el.closest && el.closest("user-query, .user-query, [data-message-author='user']")) {
-              continue;
-            }
-            const text = (el.innerText || el.textContent || "").trim();
-            if (text.length > 0) {
-              return el;
-            }
-          }
-        }
+  // 3. Fallback inteligente: procura dentro de main / chat-history seletor estrutural
+  try {
+    const mainChat = rootElement.querySelector?.("main, [role='main'], .chat-history, infinite-scroller");
+    if (mainChat) {
+      const paragraphs = Array.from(mainChat.querySelectorAll?.("p") || []);
+      if (paragraphs && paragraphs.length > 0) {
+        const lastP = paragraphs[paragraphs.length - 1];
+        const container = lastP.closest?.(".conversation-container, model-response, message-content, div") || lastP.parentElement;
+        if (container) return container;
       }
-    } catch {
-      // Seletor não compatível, tenta o próximo
     }
-  }
+  } catch {}
 
-  // 3. Checa se o próprio elemento recebido corresponde diretamente
+  // 4. Checa se o próprio elemento recebido corresponde diretamente
   for (const sel of innerSelectors) {
     try {
       if (typeof rootElement.matches === "function" && rootElement.matches(sel)) {
@@ -180,10 +188,14 @@ export function convertToMarkdown(reportElement, options = {}) {
     console.warn("[Bridge CS] Erro no TurndownService, utilizando fallback de texto estruturado:", err);
   }
 
-  // Fallback: se Turndown falhar ou retornar vazio mas houver texto no nó
+  // Fallback seguro: Em nós desconectados no Chromium, clone.innerText retorna vazio.
+  // Priorizamos reportElement.innerText (que está conectado e tem layout) e depois textContent.
   if (!markdown || !markdown.trim()) {
-    const text = clone.innerText || clone.textContent || "";
-    markdown = text.trim();
+    const fallbackText = (typeof reportElement.innerText === "string" && reportElement.innerText.trim())
+      ? reportElement.innerText.trim()
+      : (clone.textContent || reportElement.textContent || "").trim();
+
+    markdown = fallbackText;
   }
 
   return markdown ? markdown.trim() : "";

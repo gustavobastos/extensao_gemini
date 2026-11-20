@@ -1,6 +1,7 @@
 /**
  * TurndownService - Conversor de HTML para Markdown compatível com ES Modules.
  * Implementação standalone vendorizada para o ambiente MV3 Content Script e Node.js.
+ * Totalmente compatível com Browser DOM (HTMLCollection, NodeList, TextNodes).
  */
 
 export class TurndownService {
@@ -34,7 +35,7 @@ export class TurndownService {
     this.addRule("heading", {
       filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
       replacement: (content, node) => {
-        const level = parseInt(node.tagName.charAt(1), 10) || 1;
+        const level = parseInt((node.tagName || "").charAt(1), 10) || 1;
         const text = content.trim();
         if (!text) return "";
         if (this.options.headingStyle === "setext") {
@@ -68,8 +69,8 @@ export class TurndownService {
     // Código em linha e blocos de código
     this.addRule("code", {
       filter: (node) => {
-        const isCode = node.tagName.toLowerCase() === "code";
-        const isInsidePre = node.parentNode && node.parentNode.tagName.toLowerCase() === "pre";
+        const isCode = node.tagName && node.tagName.toLowerCase() === "code";
+        const isInsidePre = node.parentNode && node.parentNode.tagName && node.parentNode.tagName.toLowerCase() === "pre";
         return isCode && !isInsidePre;
       },
       replacement: (content) => {
@@ -82,15 +83,16 @@ export class TurndownService {
     this.addRule("pre", {
       filter: ["pre"],
       replacement: (content, node) => {
-        const codeChild = node.children && node.children.find
-          ? node.children.find((c) => c.tagName.toLowerCase() === "code")
-          : null;
+        const children = Array.from(node.children || []);
+        const codeChild = children.find(
+          (c) => c.tagName && c.tagName.toLowerCase() === "code"
+        );
 
         let lang = "";
         let codeText = "";
 
         if (codeChild) {
-          const className = codeChild.getAttribute("class") || "";
+          const className = (codeChild.getAttribute && codeChild.getAttribute("class")) || "";
           const match = className.match(/language-([a-zA-Z0-9_-]+)/);
           if (match) lang = match[1];
           codeText = codeChild.textContent || "";
@@ -135,9 +137,9 @@ export class TurndownService {
     this.addRule("link", {
       filter: ["a"],
       replacement: (content, node) => {
-        const href = node.getAttribute("href");
-        const title = node.getAttribute("title");
-        const text = content.trim() || node.textContent.trim();
+        const href = node.getAttribute ? node.getAttribute("href") : "";
+        const title = node.getAttribute ? node.getAttribute("title") : "";
+        const text = (content || "").trim() || (node.textContent || "").trim();
         if (!href) return text;
         if (title) {
           return `[${text}](${href} "${title}")`;
@@ -150,9 +152,9 @@ export class TurndownService {
     this.addRule("image", {
       filter: ["img"],
       replacement: (content, node) => {
-        const alt = node.getAttribute("alt") || "";
-        const src = node.getAttribute("src") || "";
-        const title = node.getAttribute("title");
+        const alt = (node.getAttribute && node.getAttribute("alt")) || "";
+        const src = (node.getAttribute && node.getAttribute("src")) || "";
+        const title = node.getAttribute && node.getAttribute("title");
         if (!src) return "";
         if (title) {
           return `![${alt}](${src} "${title}")`;
@@ -171,22 +173,22 @@ export class TurndownService {
       filter: ["li"],
       replacement: (content, node) => {
         const parent = node.parentNode;
-        const isOrdered = parent && parent.tagName.toLowerCase() === "ol";
+        const isOrdered = parent && parent.tagName && parent.tagName.toLowerCase() === "ol";
         const trimmed = content.trim();
         if (!trimmed) return "";
 
         let prefix = `${this.options.bulletListMarker} `;
-        if (isOrdered) {
+        if (isOrdered && parent) {
           let index = 1;
-          if (parent.children) {
-            const listItems = parent.children.filter((c) => c.tagName.toLowerCase() === "li");
-            const pos = listItems.indexOf(node);
-            if (pos !== -1) index = pos + 1;
-          }
+          const parentChildren = Array.from(parent.children || []);
+          const listItems = parentChildren.filter(
+            (c) => c.tagName && c.tagName.toLowerCase() === "li"
+          );
+          const pos = listItems.indexOf(node);
+          if (pos !== -1) index = pos + 1;
           prefix = `${index}. `;
         }
 
-        // Suporte para indentação de linhas subsequentes
         const lines = trimmed.split("\n");
         const indent = " ".repeat(prefix.length);
         const result = lines
@@ -208,16 +210,16 @@ export class TurndownService {
 
   _renderTable(tableNode) {
     const rows = [];
-    const trElements = tableNode.querySelectorAll ? tableNode.querySelectorAll("tr") : [];
+    const trElements = tableNode.querySelectorAll ? Array.from(tableNode.querySelectorAll("tr")) : [];
 
     for (const tr of trElements) {
       const cells = [];
-      const ths = tr.querySelectorAll ? tr.querySelectorAll("th") : [];
-      const tds = tr.querySelectorAll ? tr.querySelectorAll("td") : [];
+      const ths = tr.querySelectorAll ? Array.from(tr.querySelectorAll("th")) : [];
+      const tds = tr.querySelectorAll ? Array.from(tr.querySelectorAll("td")) : [];
       const rowCells = ths.length > 0 ? ths : tds;
 
       for (const cell of rowCells) {
-        cells.push(cell.textContent.trim().replace(/\|/g, "\\|"));
+        cells.push((cell.textContent || "").trim().replace(/\|/g, "\\|"));
       }
       if (cells.length > 0) {
         rows.push({ isHeader: ths.length > 0, cells });
@@ -245,8 +247,7 @@ export class TurndownService {
     lines.push(`| ${separators.join(" | ")} |`);
 
     // Data rows
-    const startIdx = firstRow.isHeader ? 1 : 1;
-    for (let r = startIdx; r < rows.length; r++) {
+    for (let r = 1; r < rows.length; r++) {
       const row = rows[r];
       const dataCells = [];
       for (let i = 0; i < colCount; i++) {
@@ -284,16 +285,22 @@ export class TurndownService {
   _nodeToMarkdown(node) {
     if (!node) return "";
 
-    // Se for nó de texto (ou nó folha sem filhos)
+    // 1. Nó de texto puro (nodeType === 3)
+    if (node.nodeType === 3) {
+      return node.nodeValue || node.textContent || "";
+    }
+
+    // 2. Elementos ignorados
     if (this._isIgnored(node)) return "";
 
-    const children = node.children || [];
+    // 3. Obtenção segura de nós filhos (Array.from suporta NodeList, HTMLCollection e Array)
+    const childNodes = Array.from(node.childNodes || node.children || []);
     let innerContent = "";
 
-    if (children.length === 0) {
+    if (childNodes.length === 0) {
       innerContent = node.textContent || "";
     } else {
-      innerContent = children.map((c) => this._nodeToMarkdown(c)).join("");
+      innerContent = childNodes.map((c) => this._nodeToMarkdown(c)).join("");
     }
 
     const rule = this._findRule(node);
@@ -315,13 +322,11 @@ export class TurndownService {
         const doc = parser.parseFromString(input, "text/html");
         rootNode = doc.body;
       } else {
-        // Fallback simplificado de regex se DOMParser não existir
         return input.replace(/<[^>]+>/g, "").trim();
       }
     }
 
     const rawMd = this._nodeToMarkdown(rootNode);
-    // Limpeza de espaços em branco e quebras de linha excessivas
     return rawMd
       .replace(/\n{3,}/g, "\n\n")
       .trim();

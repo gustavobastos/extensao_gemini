@@ -27,6 +27,28 @@ test("TurndownService: conversão básica de elementos", () => {
   assert.match(md, /Este é um parágrafo explicativo\./);
 });
 
+test("TurndownService: funciona com HTMLCollection e TextNodes onde .map() não existe", () => {
+  const service = new TurndownService();
+  
+  // Simula um container do DOM real com children que é um objeto iterável sem .map
+  const fakeElement = {
+    tagName: "P",
+    nodeType: 1,
+    childNodes: [
+      { nodeType: 3, nodeValue: "Texto com " },
+      { tagName: "STRONG", nodeType: 1, childNodes: [{ nodeType: 3, nodeValue: "negrito" }], children: {} },
+      { nodeType: 3, nodeValue: " no meio." }
+    ],
+    children: {
+      0: { tagName: "STRONG", nodeType: 1 },
+      length: 1
+    }
+  };
+
+  const md = service.turndown(fakeElement);
+  assert.match(md, /Texto com \*\*negrito\*\* no meio\./);
+});
+
 test("markdownConverter: conversão estruturada de títulos H1-H6, listas e formatação", () => {
   const { document } = setupDOMEnvironment();
   const report = document.createElement("div");
