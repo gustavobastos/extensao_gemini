@@ -118,8 +118,8 @@ test("Service Worker: handleTabRemoved detecta fechamento da aba ativa e notific
   await handleTabRemoved(555);
 
   assert.ok(reportedFailure, "reportTaskFailure deve ser invocado");
-  assert.equal(reportedFailure.task_id, "task-999");
-  assert.equal(reportedFailure.erro, "TAB_CLOSED_PREMATURELY");
+  assert.equal(reportedFailure.id, "task-999");
+  assert.equal(reportedFailure.codigo, "TAB_CLOSED_PREMATURELY");
 
   // Estado deve ter sido limpo
   const state = await getState();

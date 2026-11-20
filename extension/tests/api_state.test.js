@@ -117,9 +117,9 @@ test("Bridge API: reportTaskFailure envia payload correto para /falha-tarefa", a
   assert.equal(ok, true);
   assert.match(calledUrl, /\/falha-tarefa$/);
   assert.deepEqual(sentBody, {
-    task_id: "task-123",
+    id: "task-123",
     erro: "TAB_CLOSED",
-    mensagem: "Usuário fechou a aba"
+    codigo: "TAB_CLOSED"
   });
 });
 
@@ -141,7 +141,7 @@ test("Bridge API: completeTask envia payload de conclusão para /concluir-tarefa
   assert.equal(ok, true);
   assert.match(calledUrl, /\/concluir-tarefa$/);
   assert.deepEqual(sentBody, {
-    task_id: "task-123",
+    id: "task-123",
     markdown_relatorio: "# Relatório Final",
     fontes: [{ url: "https://example.com" }]
   });

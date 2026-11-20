@@ -6,6 +6,9 @@ import { checkAuthentication } from "./authDetector.js";
 import { selectDeepResearch } from "./toolSelector.js";
 import { injectAndSubmitPrompt } from "./promptInjector.js";
 import { watchAndApprovePlan } from "./planApprover.js";
+import { watchResearchCompletion } from "./researchMonitor.js";
+import { convertToMarkdown, findReportContainer } from "./markdownConverter.js";
+import { extractSources } from "./sourceExtractor.js";
 
 /**
  * Executa o fluxo completo de automação no DOM:
@@ -86,10 +89,61 @@ export async function runContentAutomation(options = {}) {
       });
     }
 
+    if (options.stopAfterPlanApproval) {
+      return {
+        success: true,
+        taskId: task.activeTaskId,
+        plan: planRes
+      };
+    }
+
+    // 7. Monitora a conclusão contínua da pesquisa (5-20 min com timeout defensivo)
+    console.log(`[Bridge CS] Aguardando conclusão da pesquisa para tarefa ${task.activeTaskId}...`);
+    const monitorRes = await watchResearchCompletion(doc.body, {
+      timeoutMs: options.researchTimeoutMs ?? 1800000,
+      debounceMs: options.debounceMs ?? 3000,
+      heartbeatIntervalMs: options.heartbeatIntervalMs ?? 15000,
+      checkIntervalMs: options.checkIntervalMs ?? 500,
+      onHeartbeat: (hb) => {
+        if (chromeApi?.runtime?.sendMessage) {
+          chromeApi.runtime.sendMessage({
+            type: "RESEARCH_PROGRESS",
+            taskId: task.activeTaskId,
+            elapsedMs: hb.elapsedMs
+          }).catch(() => {});
+        }
+      }
+    });
+    console.log(`[Bridge CS] Pesquisa concluída em ${monitorRes.elapsedMs}ms para tarefa ${task.activeTaskId}.`);
+
+    // 8. Localiza o contêiner do relatório final
+    const reportEl = findReportContainer(doc) || doc.body;
+
+    // 9. Extrai fontes estruturadas do relatório
+    const fontes = extractSources(reportEl);
+    console.log(`[Bridge CS] Extraídas ${fontes.length} fonte(s) para tarefa ${task.activeTaskId}.`);
+
+    // 10. Converte o relatório para Markdown semântico
+    const markdown = convertToMarkdown(reportEl);
+    console.log(`[Bridge CS] Relatório convertido para Markdown (${markdown.length} caracteres).`);
+
+    // 11. Despacha TASK_COMPLETED ao Service Worker
+    if (chromeApi?.runtime?.sendMessage) {
+      await chromeApi.runtime.sendMessage({
+        type: "TASK_COMPLETED",
+        taskId: task.activeTaskId,
+        markdown,
+        fontes
+      });
+    }
+
     return {
       success: true,
       taskId: task.activeTaskId,
-      plan: planRes
+      plan: planRes,
+      monitor: monitorRes,
+      markdown,
+      fontes
     };
   } catch (err) {
     console.error(`[Bridge CS] Falha durante automação da tarefa ${task?.activeTaskId}:`, err);

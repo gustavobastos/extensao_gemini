@@ -101,7 +101,8 @@ describe("content.js: Orquestração integrada do Content Script", () => {
       doc: document,
       currentUrl: "https://gemini.google.com/app",
       chrome: chromeMock,
-      planTimeoutMs: 2000
+      planTimeoutMs: 2000,
+      stopAfterPlanApproval: true
     });
 
     // Aguarda um tick e injeta o botão de plano dinamicamente

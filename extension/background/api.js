@@ -71,9 +71,9 @@ export async function reportTaskFailure(taskId, errorType, errorMessage) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        task_id: taskId,
+        id: taskId,
         erro: errorType,
-        mensagem: errorMessage
+        codigo: errorType
       })
     });
 
@@ -102,7 +102,7 @@ export async function completeTask(taskId, markdown, fontes = []) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        task_id: taskId,
+        id: taskId,
         markdown_relatorio: markdown,
         fontes: fontes
       })

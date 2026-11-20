@@ -4,8 +4,8 @@
  */
 import { ALARM_NAME, POLL_INTERVAL_MINUTES } from "./config.js";
 import { getState, setState, clearActiveTaskState } from "./state.js";
-import { fetchNextTask, reportTaskFailure } from "./api.js";
-import { openGeminiTab, isTabOpen } from "./tabManager.js";
+import { fetchNextTask, reportTaskFailure, completeTask } from "./api.js";
+import { openGeminiTab, closeGeminiTab, isTabOpen } from "./tabManager.js";
 
 /**
  * Trata o evento de alarme para consultar novas tarefas na fila do backend local.
@@ -121,6 +121,29 @@ export async function handleRuntimeMessage(message, sender) {
         status: "RESEARCH_IN_PROGRESS"
       });
       return { received: true, status: "RESEARCH_IN_PROGRESS" };
+
+    case "RESEARCH_PROGRESS":
+    case "HEARTBEAT":
+      console.log(`[Bridge SW] Heartbeat recebido para tarefa ${message.taskId || state.activeTaskId} (${message.elapsedMs || 0}ms).`);
+      return { received: true };
+
+    case "TASK_COMPLETED": {
+      const taskId = message.taskId || state.activeTaskId;
+      console.log(`[Bridge SW] Tarefa ${taskId} concluída no DOM. Enviando relatório para o backend local...`);
+      const success = await completeTask(taskId, message.markdown, message.fontes || []);
+      if (success) {
+        console.log(`[Bridge SW] Relatório da tarefa ${taskId} persistido com sucesso no backend.`);
+        if (state.activeTabId) {
+          await closeGeminiTab(state.activeTabId);
+        }
+        await clearActiveTaskState();
+        return { success: true };
+      } else {
+        console.error(`[Bridge SW] Falha ao enviar relatório da tarefa ${taskId} para a API local.`);
+        await reportTaskFailure(taskId, "API_DELIVERY_FAILED", "Falha ao registrar conclusão da tarefa na API");
+        return { success: false, error: "API_DELIVERY_FAILED" };
+      }
+    }
 
     case "TASK_FAILED":
       console.error(`[Bridge SW] Falha reportada pelo content script para tarefa ${state.activeTaskId}:`, message);
