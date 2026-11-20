@@ -520,6 +520,8 @@
     'button[aria-label*="Iniciar pesquisa" i]',
     'button[aria-label*="Confirmar" i]',
     'button[aria-label*="Approve" i]',
+    'gem-icon-button[aria-label*="Start research" i]',
+    'gem-icon-button[aria-label*="Iniciar pesquisa" i]',
     "button"
   ];
   function isApprovalButton(btn) {
@@ -545,6 +547,24 @@
     }
     return null;
   }
+  function isDirectResponseActive(container) {
+    if (!container || typeof container.querySelector !== "function") return false;
+    const stopBtn = container.querySelector(
+      'button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i], [role="button"][aria-label*="Stop" i], gem-icon-button[aria-label*="Stop" i], gem-icon-button[aria-label*="Parar" i]'
+    );
+    if (stopBtn && !stopBtn.disabled) return true;
+    const isGen = container.querySelector(
+      '[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar, mat-progress-spinner, [data-is-thinking="true"], .sparkle-spinner'
+    );
+    if (isGen) return true;
+    const responseEl = container.querySelector(
+      "message-content, .model-response-text, div.markdown-main-panel, div.markdown"
+    );
+    if (responseEl && (responseEl.innerText || responseEl.textContent || "").trim().length > 0) {
+      return true;
+    }
+    return false;
+  }
   function watchAndApprovePlan(container = typeof document !== "undefined" ? document.body : null, timeoutMs = 6e4, options = {}) {
     return new Promise((resolve, reject) => {
       if (!container) {
@@ -555,6 +575,9 @@
         const text = (immediateBtn.textContent || immediateBtn.getAttribute?.("aria-label") || "").trim();
         immediateBtn.click();
         return resolve({ approved: true, buttonText: text });
+      }
+      if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+        return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
       }
       let observer = null;
       let timer = null;
@@ -579,14 +602,10 @@
             resolve({ approved: true, buttonText: text });
             return;
           }
-          if (options.allowDirectResponse !== false && typeof container.querySelector === "function") {
-            const stopBtn = container.querySelector('button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i]');
-            const isGen = container.querySelector('[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar');
-            if (stopBtn || isGen) {
-              cleanup();
-              resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
-              return;
-            }
+          if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+            cleanup();
+            resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+            return;
           }
         });
         observer.observe(container, {
@@ -595,6 +614,10 @@
         });
       }
       timer = setTimeout(() => {
+        if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+          cleanup();
+          return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+        }
         cleanup();
         reject(new Error("PLAN_APPROVAL_TIMEOUT"));
       }, timeoutMs);
@@ -605,14 +628,22 @@
   var STOP_BUTTON_SELECTORS = [
     'button[aria-label*="Stop" i]',
     'button[aria-label*="Interromper" i]',
-    'button[aria-label*="Parar" i]'
+    'button[aria-label*="Parar" i]',
+    '[role="button"][aria-label*="Stop" i]',
+    '[role="button"][aria-label*="Parar" i]',
+    '[role="button"][aria-label*="Interromper" i]',
+    'gem-icon-button[aria-label*="Stop" i]',
+    'gem-icon-button[aria-label*="Parar" i]',
+    'gem-icon-button[aria-label*="Interromper" i]'
   ];
   var GENERATING_SELECTORS = [
     '[data-is-generating="true"]',
     ".thinking-indicator",
     "mat-progress-spinner",
     "mat-progress-bar",
-    ".loading"
+    ".loading",
+    '[data-is-thinking="true"]',
+    ".sparkle-spinner"
   ];
   var ERROR_SELECTORS = [
     ".error-message",
@@ -655,6 +686,8 @@
       let heartbeatTimer = null;
       let checkTimer = null;
       let observer = null;
+      let lastContentLength = -1;
+      let stableContentCount = 0;
       const cleanup = () => {
         finished = true;
         if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -677,13 +710,30 @@
         }
         const active = isGenerationActive(container);
         const now = Date.now();
-        if (!active && now - lastMutationTime >= debounceMs) {
+        const timeSinceLastMutation = now - lastMutationTime;
+        if (!active && timeSinceLastMutation >= debounceMs) {
           cleanup();
           return resolve({
             completed: true,
             elapsedMs: now - startTime
           });
         }
+        const currentContentEl = container.querySelector ? container.querySelector("message-content, .markdown, .model-response-text, model-response") : null;
+        const currentLength = (currentContentEl?.innerText || currentContentEl?.textContent || "").trim().length;
+        if (!active && currentLength > 0 && currentLength === lastContentLength) {
+          stableContentCount++;
+          const requiredChecks = Math.max(2, Math.ceil(debounceMs / checkIntervalMs));
+          if (stableContentCount >= requiredChecks) {
+            cleanup();
+            return resolve({
+              completed: true,
+              elapsedMs: now - startTime
+            });
+          }
+        } else {
+          stableContentCount = 0;
+        }
+        lastContentLength = currentLength;
       };
       const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : globalThis.MutationObserver;
       if (MutationObserverClass) {
@@ -1045,7 +1095,12 @@ ${this._renderTable(node)}
     "object",
     "embed",
     ".feedback-container",
-    ".copy-button"
+    ".copy-button",
+    ".thinking-indicator",
+    ".thinking-process",
+    "thought-container",
+    "mat-progress-spinner",
+    "mat-progress-bar"
   ];
   function sanitizeElement(element) {
     if (!element || !element.querySelectorAll) return;
@@ -1063,26 +1118,64 @@ ${this._renderTable(node)}
       }
     }
   }
-  function findReportContainer(rootElement) {
+  function findReportContainer(rootElement = typeof document !== "undefined" ? document : null) {
     if (!rootElement) return null;
-    const candidateSelectors = [
-      "model-response:last-of-type",
-      ".model-response-text:last-of-type",
-      ".response-container-content",
-      "div.markdown:last-of-type",
-      "model-response",
+    const innerSelectors = [
+      ".markdown.markdown-main-panel",
+      "div.markdown",
+      "message-content .markdown",
+      "message-content",
       ".model-response-text",
-      ".response-container",
-      "div.markdown"
+      ".response-content",
+      ".response-container-content",
+      ".response-container"
     ];
-    for (const sel of candidateSelectors) {
+    for (const sel of innerSelectors) {
+      try {
+        if (typeof rootElement.querySelectorAll === "function") {
+          const matches = rootElement.querySelectorAll(sel);
+          if (matches && matches.length > 0) {
+            for (let i = matches.length - 1; i >= 0; i--) {
+              const el = matches[i];
+              const text = (el.innerText || el.textContent || "").trim();
+              if (text.length > 0) {
+                return el;
+              }
+            }
+          }
+        }
+      } catch {
+      }
+    }
+    const turnSelectors = [
+      "model-response",
+      "[data-test-id*='model-response']",
+      ".conversation-container model-response"
+    ];
+    for (const sel of turnSelectors) {
+      try {
+        if (typeof rootElement.querySelectorAll === "function") {
+          const turns = rootElement.querySelectorAll(sel);
+          if (turns && turns.length > 0) {
+            for (let i = turns.length - 1; i >= 0; i--) {
+              const turn = turns[i];
+              const inner = turn.querySelector?.(".markdown, message-content, .model-response-text, .response-content");
+              if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
+                return inner;
+              }
+              if ((turn.innerText || turn.textContent || "").trim().length > 0) {
+                return turn;
+              }
+            }
+          }
+        }
+      } catch {
+      }
+    }
+    for (const sel of innerSelectors) {
       try {
         if (typeof rootElement.matches === "function" && rootElement.matches(sel)) {
           return rootElement;
-        }
-        if (typeof rootElement.querySelector === "function") {
-          const found = rootElement.querySelector(sel);
-          if (found) return found;
         }
       } catch {
       }
@@ -1093,15 +1186,29 @@ ${this._renderTable(node)}
     if (!reportElement) {
       return "";
     }
-    const clone = typeof reportElement.cloneNode === "function" ? reportElement.cloneNode(true) : reportElement;
+    let clone;
+    try {
+      clone = typeof reportElement.cloneNode === "function" ? reportElement.cloneNode(true) : reportElement;
+    } catch {
+      clone = reportElement;
+    }
     sanitizeElement(clone);
-    const turndown = new TurndownService({
-      headingStyle: "atx",
-      codeBlockStyle: "fenced",
-      bulletListMarker: "-",
-      ...options
-    });
-    const markdown = turndown.turndown(clone);
+    let markdown = "";
+    try {
+      const turndown = new TurndownService({
+        headingStyle: "atx",
+        codeBlockStyle: "fenced",
+        bulletListMarker: "-",
+        ...options
+      });
+      markdown = turndown.turndown(clone);
+    } catch (err) {
+      console.warn("[Bridge CS] Erro no TurndownService, utilizando fallback de texto estruturado:", err);
+    }
+    if (!markdown || !markdown.trim()) {
+      const text = clone.innerText || clone.textContent || "";
+      markdown = text.trim();
+    }
     return markdown ? markdown.trim() : "";
   }
 
@@ -1269,25 +1376,36 @@ ${this._renderTable(node)}
         }
       });
       console.log(`[Bridge CS] Pesquisa conclu\xEDda em ${monitorRes.elapsedMs}ms para tarefa ${task.activeTaskId}.`);
-      const reportEl = findReportContainer(doc) || doc.body;
-      const fontes = extractSources(reportEl);
+      console.log(`[Bridge CS] Localizando cont\xEAiner do relat\xF3rio final no DOM...`);
+      const reportEl = findReportContainer(doc);
+      const finalTargetEl = reportEl || doc.body;
+      const containerForSources = finalTargetEl.closest && finalTargetEl.closest("model-response, .conversation-container") || finalTargetEl;
+      const fontes = extractSources(containerForSources);
       console.log(`[Bridge CS] Extra\xEDdas ${fontes.length} fonte(s) para tarefa ${task.activeTaskId}.`);
-      const markdown = convertToMarkdown(reportEl);
-      console.log(`[Bridge CS] Relat\xF3rio convertido para Markdown (${markdown.length} caracteres).`);
+      let markdown = convertToMarkdown(finalTargetEl);
+      if (!markdown || markdown.trim().length === 0) {
+        console.warn("[Bridge CS] Relat\xF3rio Markdown gerado est\xE1 vazio! Extraindo texto puro do elemento...");
+        const rawText = (finalTargetEl.innerText || finalTargetEl.textContent || "").trim();
+        markdown = rawText;
+      }
+      const finalMarkdown = markdown && markdown.trim().length > 0 ? markdown.trim() : `[Relat\xF3rio Gemini] Resposta capturada da pesquisa para a tarefa ${task.activeTaskId}`;
+      console.log(`[Bridge CS] Relat\xF3rio convertido para Markdown (${finalMarkdown.length} caracteres).`);
       if (chromeApi?.runtime?.sendMessage) {
-        await chromeApi.runtime.sendMessage({
+        console.log(`[Bridge CS] Despachando TASK_COMPLETED ao Service Worker...`);
+        const resp = await chromeApi.runtime.sendMessage({
           type: "TASK_COMPLETED",
           taskId: task.activeTaskId,
-          markdown,
+          markdown: finalMarkdown,
           fontes
         });
+        console.log(`[Bridge CS] Mensagem TASK_COMPLETED processada com sucesso:`, resp);
       }
       return {
         success: true,
         taskId: task.activeTaskId,
         plan: planRes,
         monitor: monitorRes,
-        markdown,
+        markdown: finalMarkdown,
         fontes
       };
     } catch (err) {

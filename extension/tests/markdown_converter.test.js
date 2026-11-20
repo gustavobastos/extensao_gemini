@@ -111,6 +111,57 @@ test("markdownConverter: findReportContainer localiza elementos de resposta", ()
   assert.equal(found.tagName, "MODEL-RESPONSE");
 });
 
+test("markdownConverter: findReportContainer localiza message-content e seleciona o último turno entre múltiplos turnos", () => {
+  const { document } = setupDOMEnvironment();
+  const body = document.body;
+
+  // Turno 1
+  const turn1 = document.createElement("div");
+  turn1.classList.add("conversation-container");
+  const msg1 = document.createElement("message-content");
+  msg1.textContent = "Primeira resposta antiga";
+  turn1.appendChild(msg1);
+  body.appendChild(turn1);
+
+  // Turno 2 (mais recente)
+  const turn2 = document.createElement("div");
+  turn2.classList.add("conversation-container");
+  const msg2 = document.createElement("message-content");
+  msg2.textContent = "Segunda resposta recente e definitiva";
+  turn2.appendChild(msg2);
+  body.appendChild(turn2);
+
+  const found = findReportContainer(body);
+  assert.ok(found);
+  assert.equal(found.textContent, "Segunda resposta recente e definitiva");
+});
+
+test("markdownConverter: findReportContainer prioriza div.markdown.markdown-main-panel do último turno", () => {
+  const { document } = setupDOMEnvironment();
+  const body = document.body;
+
+  const turn = document.createElement("model-response");
+  const panel = document.createElement("div");
+  panel.classList.add("markdown");
+  panel.classList.add("markdown-main-panel");
+  panel.textContent = "Conteúdo markdown renderizado da pesquisa";
+  turn.appendChild(panel);
+  body.appendChild(turn);
+
+  const found = findReportContainer(body);
+  assert.ok(found);
+  assert.match(found.textContent, /Conteúdo markdown renderizado/);
+});
+
+test("markdownConverter: fallback para textContent puro se Turndown falhar ou retornar vazio", () => {
+  const { document } = setupDOMEnvironment();
+  const node = document.createElement("div");
+  node.textContent = "Texto puro sem formatação HTML mas válido";
+
+  const md = convertToMarkdown(node);
+  assert.match(md, /Texto puro sem formatação HTML mas válido/);
+});
+
 test("markdownConverter: trata elemento nulo ou vazio graciosamente", () => {
   assert.equal(convertToMarkdown(null), "");
   assert.equal(convertToMarkdown(undefined), "");

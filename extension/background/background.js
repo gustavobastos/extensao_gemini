@@ -217,6 +217,10 @@ export async function handleRuntimeMessage(message, sender) {
       } else {
         console.error(`[Bridge SW] Falha ao enviar relatório da tarefa ${taskId} para a API local.`);
         await reportTaskFailure(taskId, "API_DELIVERY_FAILED", "Falha ao registrar conclusão da tarefa na API");
+        if (state.activeTabId) {
+          await closeGeminiTab(state.activeTabId);
+        }
+        await clearActiveTaskState();
         return { success: false, error: "API_DELIVERY_FAILED" };
       }
     }

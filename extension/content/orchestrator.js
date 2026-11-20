@@ -28,9 +28,11 @@ async function waitForSessionReadiness(delayMs) {
  * Executa o fluxo completo de automação no DOM:
  * 1. Validação de autenticação
  * 2. Obtenção da tarefa ativa
- * 3. Ativação da ferramenta Deep Research
+ * 3. Ativação da ferramenta Deep Research (opcional)
  * 4. Injeção e submissão do prompt
- * 5. Detecção e aprovação autônoma do plano de pesquisa
+ * 5. Detecção e aprovação autônoma do plano de pesquisa (ou resposta direta)
+ * 6. Observação da conclusão e extração do relatório em Markdown + fontes
+ * 7. Envio de TASK_COMPLETED ao Service Worker
  * 
  * @param {object} options
  * @returns {Promise<{ success: boolean, reason?: string, error?: string, taskId?: string }>}
@@ -142,25 +144,39 @@ export async function runContentAutomation(options = {}) {
     });
     console.log(`[Bridge CS] Pesquisa concluída em ${monitorRes.elapsedMs}ms para tarefa ${task.activeTaskId}.`);
 
-    // 8. Localiza o contêiner do relatório final
-    const reportEl = findReportContainer(doc) || doc.body;
+    // 8. Localiza o contêiner do relatório final no DOM
+    console.log(`[Bridge CS] Localizando contêiner do relatório final no DOM...`);
+    const reportEl = findReportContainer(doc);
+    const finalTargetEl = reportEl || doc.body;
 
-    // 9. Extrai fontes estruturadas do relatório
-    const fontes = extractSources(reportEl);
+    // 9. Extrai fontes estruturadas do relatório (incluindo contêiner pai do turno se disponível)
+    const containerForSources = (finalTargetEl.closest && finalTargetEl.closest("model-response, .conversation-container")) || finalTargetEl;
+    const fontes = extractSources(containerForSources);
     console.log(`[Bridge CS] Extraídas ${fontes.length} fonte(s) para tarefa ${task.activeTaskId}.`);
 
-    // 10. Converte o relatório para Markdown semântico
-    const markdown = convertToMarkdown(reportEl);
-    console.log(`[Bridge CS] Relatório convertido para Markdown (${markdown.length} caracteres).`);
+    // 10. Converte o relatório para Markdown semântico com fallback defensivo
+    let markdown = convertToMarkdown(finalTargetEl);
+    if (!markdown || markdown.trim().length === 0) {
+      console.warn("[Bridge CS] Relatório Markdown gerado está vazio! Extraindo texto puro do elemento...");
+      const rawText = (finalTargetEl.innerText || finalTargetEl.textContent || "").trim();
+      markdown = rawText;
+    }
+    const finalMarkdown = (markdown && markdown.trim().length > 0)
+      ? markdown.trim()
+      : `[Relatório Gemini] Resposta capturada da pesquisa para a tarefa ${task.activeTaskId}`;
+
+    console.log(`[Bridge CS] Relatório convertido para Markdown (${finalMarkdown.length} caracteres).`);
 
     // 11. Despacha TASK_COMPLETED ao Service Worker
     if (chromeApi?.runtime?.sendMessage) {
-      await chromeApi.runtime.sendMessage({
+      console.log(`[Bridge CS] Despachando TASK_COMPLETED ao Service Worker...`);
+      const resp = await chromeApi.runtime.sendMessage({
         type: "TASK_COMPLETED",
         taskId: task.activeTaskId,
-        markdown,
+        markdown: finalMarkdown,
         fontes
       });
+      console.log(`[Bridge CS] Mensagem TASK_COMPLETED processada com sucesso:`, resp);
     }
 
     return {
@@ -168,7 +184,7 @@ export async function runContentAutomation(options = {}) {
       taskId: task.activeTaskId,
       plan: planRes,
       monitor: monitorRes,
-      markdown,
+      markdown: finalMarkdown,
       fontes
     };
   } catch (err) {

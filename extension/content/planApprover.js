@@ -15,6 +15,8 @@ const APPROVAL_SELECTORS = [
   'button[aria-label*="Iniciar pesquisa" i]',
   'button[aria-label*="Confirmar" i]',
   'button[aria-label*="Approve" i]',
+  'gem-icon-button[aria-label*="Start research" i]',
+  'gem-icon-button[aria-label*="Iniciar pesquisa" i]',
   'button'
 ];
 
@@ -58,10 +60,41 @@ function findApprovalButton(container) {
 }
 
 /**
+ * Checa se a geração direta ou resposta do Gemini já está em andamento no DOM.
+ * @param {MockElement|HTMLElement} container
+ * @returns {boolean}
+ */
+export function isDirectResponseActive(container) {
+  if (!container || typeof container.querySelector !== "function") return false;
+
+  // 1. Botão de stop ativo
+  const stopBtn = container.querySelector(
+    'button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i], [role="button"][aria-label*="Stop" i], gem-icon-button[aria-label*="Stop" i], gem-icon-button[aria-label*="Parar" i]'
+  );
+  if (stopBtn && !stopBtn.disabled) return true;
+
+  // 2. Indicadores de carregamento/geração
+  const isGen = container.querySelector(
+    '[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar, mat-progress-spinner, [data-is-thinking="true"], .sparkle-spinner'
+  );
+  if (isGen) return true;
+
+  // 3. Container de resposta do modelo já presente e com conteúdo
+  const responseEl = container.querySelector(
+    'message-content, .model-response-text, div.markdown-main-panel, div.markdown'
+  );
+  if (responseEl && (responseEl.innerText || responseEl.textContent || "").trim().length > 0) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Observa o contêiner aguardando o surgimento do botão de aprovação do plano e executa o clique.
  * @param {MockElement|HTMLElement} container Contêiner a ser observado (padrão document.body)
  * @param {number} timeoutMs Tempo máximo de espera antes de abortar
- * @returns {Promise<{ approved: boolean, buttonText: string }>}
+ * @returns {Promise<{ approved: boolean, buttonText: string, directResponse?: boolean }>}
  */
 export function watchAndApprovePlan(
   container = typeof document !== "undefined" ? document.body : null,
@@ -73,12 +106,17 @@ export function watchAndApprovePlan(
       return reject(new Error("CONTAINER_NOT_AVAILABLE"));
     }
 
-    // 1. Verificação inicial síncrona
+    // 1. Verificação inicial síncrona de botão de aprovação
     const immediateBtn = findApprovalButton(container);
     if (immediateBtn) {
       const text = (immediateBtn.textContent || immediateBtn.getAttribute?.("aria-label") || "").trim();
       immediateBtn.click();
       return resolve({ approved: true, buttonText: text });
+    }
+
+    // 2. Verificação inicial síncrona de geração direta iniciada
+    if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+      return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
     }
 
     let observer = null;
@@ -95,7 +133,7 @@ export function watchAndApprovePlan(
       }
     };
 
-    // 2. Configura MutationObserver para detecção reativa
+    // 3. Configura MutationObserver para detecção reativa
     const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : null;
     if (MutationObserverClass) {
       observer = new MutationObserver(() => {
@@ -109,14 +147,10 @@ export function watchAndApprovePlan(
         }
 
         // Se geração direta começou sem card de plano (ex: chat padrão com busca na web)
-        if (options.allowDirectResponse !== false && typeof container.querySelector === "function") {
-          const stopBtn = container.querySelector('button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i]');
-          const isGen = container.querySelector('[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar');
-          if (stopBtn || isGen) {
-            cleanup();
-            resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
-            return;
-          }
+        if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+          cleanup();
+          resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+          return;
         }
       });
 
@@ -126,8 +160,13 @@ export function watchAndApprovePlan(
       });
     }
 
-    // 3. Timeout de segurança
+    // 4. Timeout de segurança defensivo
     timer = setTimeout(() => {
+      // Checagem defensiva de última chance antes de lançar erro
+      if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+        cleanup();
+        return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+      }
       cleanup();
       reject(new Error("PLAN_APPROVAL_TIMEOUT"));
     }, timeoutMs);

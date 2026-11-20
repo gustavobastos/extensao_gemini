@@ -6,7 +6,13 @@
 const STOP_BUTTON_SELECTORS = [
   "button[aria-label*=\"Stop\" i]",
   "button[aria-label*=\"Interromper\" i]",
-  "button[aria-label*=\"Parar\" i]"
+  "button[aria-label*=\"Parar\" i]",
+  "[role=\"button\"][aria-label*=\"Stop\" i]",
+  "[role=\"button\"][aria-label*=\"Parar\" i]",
+  "[role=\"button\"][aria-label*=\"Interromper\" i]",
+  "gem-icon-button[aria-label*=\"Stop\" i]",
+  "gem-icon-button[aria-label*=\"Parar\" i]",
+  "gem-icon-button[aria-label*=\"Interromper\" i]"
 ];
 
 const GENERATING_SELECTORS = [
@@ -14,7 +20,9 @@ const GENERATING_SELECTORS = [
   ".thinking-indicator",
   "mat-progress-spinner",
   "mat-progress-bar",
-  ".loading"
+  ".loading",
+  "[data-is-thinking=\"true\"]",
+  ".sparkle-spinner"
 ];
 
 const ERROR_SELECTORS = [
@@ -92,6 +100,9 @@ export function watchResearchCompletion(container, options = {}) {
     let checkTimer = null;
     let observer = null;
 
+    let lastContentLength = -1;
+    let stableContentCount = 0;
+
     const cleanup = () => {
       finished = true;
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -120,14 +131,39 @@ export function watchResearchCompletion(container, options = {}) {
       // 2. Checa se ainda há geração ativa
       const active = isGenerationActive(container);
       const now = Date.now();
+      const timeSinceLastMutation = now - lastMutationTime;
 
-      if (!active && now - lastMutationTime >= debounceMs) {
+      // Se a geração não está ativa e decorreu o tempo de debounce de mutação
+      if (!active && timeSinceLastMutation >= debounceMs) {
         cleanup();
         return resolve({
           completed: true,
           elapsedMs: now - startTime
         });
       }
+
+      // 3. Checa conteúdo atual da resposta mais recente
+      const currentContentEl = container.querySelector
+        ? container.querySelector("message-content, .markdown, .model-response-text, model-response")
+        : null;
+      const currentLength = (currentContentEl?.innerText || currentContentEl?.textContent || "").trim().length;
+
+      // Acompanha estabilidade de tamanho de texto para o caso de MutationObserver ser inundado por ruído fora da resposta
+      if (!active && currentLength > 0 && currentLength === lastContentLength) {
+        stableContentCount++;
+        const requiredChecks = Math.max(2, Math.ceil(debounceMs / checkIntervalMs));
+        if (stableContentCount >= requiredChecks) {
+          cleanup();
+          return resolve({
+            completed: true,
+            elapsedMs: now - startTime
+          });
+        }
+      } else {
+        stableContentCount = 0;
+      }
+
+      lastContentLength = currentLength;
     };
 
     // Observer para capturar mutações e atualizar o timestamp da última mutação

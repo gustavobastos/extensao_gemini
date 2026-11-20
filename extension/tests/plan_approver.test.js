@@ -59,7 +59,7 @@ describe("planApprover: Observador e aprovação autônoma do plano", () => {
     // Deve ignorar o desabilitado e atingir timeout de teste
     await assert.rejects(
       async () => {
-        await watchAndApprovePlan(document.body, 50);
+        await watchAndApprovePlan(document.body, 50, { allowDirectResponse: false });
       },
       { message: "PLAN_APPROVAL_TIMEOUT" }
     );
@@ -87,6 +87,18 @@ describe("planApprover: Observador e aprovação autônoma do plano", () => {
     MockMutationObserver.triggerAll([{ type: "childList", addedNodes: [stopBtn] }]);
 
     const result = await promise;
+    assert.equal(result.approved, false);
+    assert.equal(result.directResponse, true);
+    assert.equal(result.buttonText, "DIRECT_GENERATION");
+  });
+
+  it("detecta resposta direta de forma síncrona se mensagem do modelo ou stop já estiver presente no início", async () => {
+    const { document } = setupDOMEnvironment();
+    const msgContent = document.createElement("message-content");
+    msgContent.textContent = "Começando a resposta...";
+    document.body.appendChild(msgContent);
+
+    const result = await watchAndApprovePlan(document.body, 500, { allowDirectResponse: true });
     assert.equal(result.approved, false);
     assert.equal(result.directResponse, true);
     assert.equal(result.buttonText, "DIRECT_GENERATION");

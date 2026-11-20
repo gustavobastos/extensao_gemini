@@ -25,7 +25,12 @@ const UI_ARTIFACT_SELECTORS = [
   "object",
   "embed",
   ".feedback-container",
-  ".copy-button"
+  ".copy-button",
+  ".thinking-indicator",
+  ".thinking-process",
+  "thought-container",
+  "mat-progress-spinner",
+  "mat-progress-bar"
 ];
 
 /**
@@ -53,35 +58,81 @@ function sanitizeElement(element) {
 
 /**
  * Localiza o contêiner do relatório final no DOM do Gemini Web.
+ * Prioriza os blocos semânticos de Markdown da resposta mais recente na conversa.
  * @param {object} rootElement Documento ou contêiner pai
  * @returns {object|null} Elemento de relatório ou null se não encontrado
  */
-export function findReportContainer(rootElement) {
+export function findReportContainer(rootElement = typeof document !== "undefined" ? document : null) {
   if (!rootElement) return null;
 
-  const candidateSelectors = [
-    "model-response:last-of-type",
-    ".model-response-text:last-of-type",
-    ".response-container-content",
-    "div.markdown:last-of-type",
-    "model-response",
+  // 1. Seletores diretos para o bloco de Markdown ou conteúdo textual da resposta do modelo
+  const innerSelectors = [
+    ".markdown.markdown-main-panel",
+    "div.markdown",
+    "message-content .markdown",
+    "message-content",
     ".model-response-text",
-    ".response-container",
-    "div.markdown"
+    ".response-content",
+    ".response-container-content",
+    ".response-container"
   ];
 
-  for (const sel of candidateSelectors) {
+  // Procura todos os candidatos e pega o último que contenha texto não-vazio
+  for (const sel of innerSelectors) {
+    try {
+      if (typeof rootElement.querySelectorAll === "function") {
+        const matches = rootElement.querySelectorAll(sel);
+        if (matches && matches.length > 0) {
+          for (let i = matches.length - 1; i >= 0; i--) {
+            const el = matches[i];
+            const text = (el.innerText || el.textContent || "").trim();
+            if (text.length > 0) {
+              return el;
+            }
+          }
+        }
+      }
+    } catch {
+      // Seletor não compatível, tenta o próximo
+    }
+  }
+
+  // 2. Busca pelo container do último turno do modelo (model-response)
+  const turnSelectors = [
+    "model-response",
+    "[data-test-id*='model-response']",
+    ".conversation-container model-response"
+  ];
+
+  for (const sel of turnSelectors) {
+    try {
+      if (typeof rootElement.querySelectorAll === "function") {
+        const turns = rootElement.querySelectorAll(sel);
+        if (turns && turns.length > 0) {
+          for (let i = turns.length - 1; i >= 0; i--) {
+            const turn = turns[i];
+            const inner = turn.querySelector?.(".markdown, message-content, .model-response-text, .response-content");
+            if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
+              return inner;
+            }
+            if ((turn.innerText || turn.textContent || "").trim().length > 0) {
+              return turn;
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignora erro de seletor
+    }
+  }
+
+  // 3. Checa se o próprio elemento recebido corresponde diretamente
+  for (const sel of innerSelectors) {
     try {
       if (typeof rootElement.matches === "function" && rootElement.matches(sel)) {
         return rootElement;
       }
-      if (typeof rootElement.querySelector === "function") {
-        const found = rootElement.querySelector(sel);
-        if (found) return found;
-      }
-    } catch {
-      // Seletor não compatível com o ambiente, tenta o próximo
-    }
+    } catch {}
   }
 
   return null;
@@ -99,20 +150,36 @@ export function convertToMarkdown(reportElement, options = {}) {
   }
 
   // Clona o nó para não mutar o DOM real da página
-  const clone = typeof reportElement.cloneNode === "function"
-    ? reportElement.cloneNode(true)
-    : reportElement;
+  let clone;
+  try {
+    clone = typeof reportElement.cloneNode === "function"
+      ? reportElement.cloneNode(true)
+      : reportElement;
+  } catch {
+    clone = reportElement;
+  }
 
-  // Higieniza artefatos visuais
+  // Higieniza artefatos visuais e botões
   sanitizeElement(clone);
 
-  const turndown = new TurndownService({
-    headingStyle: "atx",
-    codeBlockStyle: "fenced",
-    bulletListMarker: "-",
-    ...options
-  });
+  let markdown = "";
+  try {
+    const turndown = new TurndownService({
+      headingStyle: "atx",
+      codeBlockStyle: "fenced",
+      bulletListMarker: "-",
+      ...options
+    });
+    markdown = turndown.turndown(clone);
+  } catch (err) {
+    console.warn("[Bridge CS] Erro no TurndownService, utilizando fallback de texto estruturado:", err);
+  }
 
-  const markdown = turndown.turndown(clone);
+  // Fallback: se Turndown falhar ou retornar vazio mas houver texto no nó
+  if (!markdown || !markdown.trim()) {
+    const text = clone.innerText || clone.textContent || "";
+    markdown = text.trim();
+  }
+
   return markdown ? markdown.trim() : "";
 }
