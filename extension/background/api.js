@@ -1,7 +1,13 @@
 /**
  * Cliente de API HTTP para comunicação com o backend FastAPI local.
+ * Implementa controle de timeout com AbortController e retries defensivos com backoff exponencial.
  */
-import { API_BASE_URL, HTTP_TIMEOUT_MS } from "./config.js";
+import {
+  API_BASE_URL,
+  HTTP_TIMEOUT_MS,
+  API_MAX_RETRIES,
+  API_RETRY_DELAY_MS
+} from "./config.js";
 
 /**
  * Realiza fetch com timeout defensivo via AbortController.
@@ -10,7 +16,7 @@ import { API_BASE_URL, HTTP_TIMEOUT_MS } from "./config.js";
  * @param {number} timeoutMs 
  * @returns {Promise<Response>}
  */
-async function fetchWithTimeout(url, options = {}, timeoutMs = HTTP_TIMEOUT_MS) {
+export async function fetchWithTimeout(url, options = {}, timeoutMs = HTTP_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -23,6 +29,39 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = HTTP_TIMEOUT_MS) 
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Realiza requisição com política de retries defensivos e backoff exponencial.
+ * @param {string} url
+ * @param {object} options
+ * @param {number} [maxRetries=API_MAX_RETRIES]
+ * @param {number} [delayMs=API_RETRY_DELAY_MS]
+ * @returns {Promise<Response>}
+ */
+export async function fetchWithRetry(url, options = {}, maxRetries = API_MAX_RETRIES, delayMs = API_RETRY_DELAY_MS) {
+  let attempt = 0;
+  let lastError = null;
+
+  while (attempt <= maxRetries) {
+    try {
+      const response = await fetchWithTimeout(url, options);
+      if (response && response.status >= 500 && attempt < maxRetries) {
+        throw new Error(`HTTP_${response.status}`);
+      }
+      return response;
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxRetries) {
+        break;
+      }
+      const backoff = delayMs * Math.pow(2, attempt);
+      await new Promise((resolve) => setTimeout(resolve, backoff));
+      attempt++;
+    }
+  }
+
+  throw lastError || new Error(`Falha de rede em ${url} após ${maxRetries} tentativas`);
 }
 
 /**
@@ -59,6 +98,7 @@ export async function fetchNextTask() {
 
 /**
  * Notifica o backend sobre falha na execução de uma tarefa.
+ * Utiliza retries para garantir entrega mesmo em oscilações transitórias de rede.
  * @param {string} taskId ID da tarefa
  * @param {string} errorType Código/tipo do erro
  * @param {string} errorMessage Mensagem descritiva da falha
@@ -67,7 +107,7 @@ export async function fetchNextTask() {
 export async function reportTaskFailure(taskId, errorType, errorMessage) {
   const url = `${API_BASE_URL}/falha-tarefa`;
   try {
-    const res = await fetchWithTimeout(url, {
+    const res = await fetchWithRetry(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -90,6 +130,7 @@ export async function reportTaskFailure(taskId, errorType, errorMessage) {
 
 /**
  * Notifica o backend sobre a conclusão com sucesso de uma tarefa.
+ * Utiliza retries defensivos para garantir que o relatório não seja perdido por instabilidade de rede.
  * @param {string} taskId ID da tarefa
  * @param {string} markdown Conteúdo Markdown do relatório extraído
  * @param {Array<object>} fontes Lista de fontes citadas no relatório
@@ -98,7 +139,7 @@ export async function reportTaskFailure(taskId, errorType, errorMessage) {
 export async function completeTask(taskId, markdown, fontes = []) {
   const url = `${API_BASE_URL}/concluir-tarefa`;
   try {
-    const res = await fetchWithTimeout(url, {
+    const res = await fetchWithRetry(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

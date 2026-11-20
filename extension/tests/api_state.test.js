@@ -23,7 +23,8 @@ test("State Manager: getState retorna defaults quando o storage está vazio", as
     activeTaskId: null,
     activeTabId: null,
     activePrompt: null,
-    status: "IDLE"
+    status: "IDLE",
+    lastHeartbeatAt: null
   });
 });
 

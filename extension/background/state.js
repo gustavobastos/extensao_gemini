@@ -7,7 +7,8 @@ export const DEFAULT_STATE = {
   activeTaskId: null,
   activeTabId: null,
   activePrompt: null,
-  status: "IDLE"
+  status: "IDLE",
+  lastHeartbeatAt: null
 };
 
 /**
@@ -76,6 +77,7 @@ export async function clearActiveTaskState() {
     activeTabId: null,
     activePrompt: null,
     status: "IDLE",
-    startedAt: null
+    startedAt: null,
+    lastHeartbeatAt: null
   });
 }

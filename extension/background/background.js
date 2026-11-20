@@ -2,19 +2,61 @@
  * Service Worker principal da Extensão Chrome Manifest V3.
  * Orquestra o ciclo de polling via chrome.alarms, comunicação com o backend e ciclo de vida de abas.
  */
-import { ALARM_NAME, POLL_INTERVAL_MINUTES } from "./config.js";
+import {
+  ALARM_NAME,
+  POLL_INTERVAL_MINUTES,
+  MAX_TASK_DURATION_MS,
+  HEARTBEAT_TIMEOUT_MS
+} from "./config.js";
 import { getState, setState, clearActiveTaskState } from "./state.js";
 import { fetchNextTask, reportTaskFailure, completeTask } from "./api.js";
 import { openGeminiTab, closeGeminiTab, isTabOpen } from "./tabManager.js";
 
 /**
- * Trata o evento de alarme para consultar novas tarefas na fila do backend local.
+ * Trata o evento de alarme para consultar novas tarefas na fila do backend local
+ * e atua como watchdog para timeouts globais e heartbeats perdidos (REL-01).
  */
 export async function handlePollTick() {
   const state = await getState();
 
   // Verifica se já existe uma tarefa em processamento
   if (state.activeTaskId) {
+    const now = Date.now();
+
+    // 1. Watchdog: Timeout global da tarefa (MAX_TASK_DURATION_MS)
+    if (state.startedAt && now - state.startedAt > MAX_TASK_DURATION_MS) {
+      console.warn(`[Bridge SW] Watchdog: Tarefa ${state.activeTaskId} excedeu tempo limite máximo (${MAX_TASK_DURATION_MS}ms). Abortando.`);
+      await reportTaskFailure(
+        state.activeTaskId,
+        "TASK_TIMEOUT",
+        `Tempo limite total de execução (${MAX_TASK_DURATION_MS}ms) excedido`
+      );
+      if (state.activeTabId) {
+        await closeGeminiTab(state.activeTabId);
+      }
+      await clearActiveTaskState();
+      return;
+    }
+
+    // 2. Watchdog: Timeout de heartbeat durante pesquisa ativa (HEARTBEAT_TIMEOUT_MS)
+    if (
+      state.status === "RESEARCH_IN_PROGRESS" &&
+      state.lastHeartbeatAt &&
+      now - state.lastHeartbeatAt > HEARTBEAT_TIMEOUT_MS
+    ) {
+      console.warn(`[Bridge SW] Watchdog: Falta de heartbeats na tarefa ${state.activeTaskId} (> ${HEARTBEAT_TIMEOUT_MS}ms). Abortando.`);
+      await reportTaskFailure(
+        state.activeTaskId,
+        "HEARTBEAT_TIMEOUT",
+        `Ausência de heartbeats por mais de ${HEARTBEAT_TIMEOUT_MS}ms durante pesquisa ativa`
+      );
+      if (state.activeTabId) {
+        await closeGeminiTab(state.activeTabId);
+      }
+      await clearActiveTaskState();
+      return;
+    }
+
     if (state.activeTabId) {
       const tabStillOpen = await isTabOpen(state.activeTabId);
       if (tabStillOpen) {
@@ -43,7 +85,8 @@ export async function handlePollTick() {
       activePrompt: task.prompt,
       activeTabId: tab.id,
       status: "TAB_OPENED",
-      startedAt: Date.now()
+      startedAt: Date.now(),
+      lastHeartbeatAt: Date.now()
     });
     console.log(`[Bridge SW] Aba aberta (tabId: ${tab.id}) para tarefa ${task.id}.`);
   } catch (err) {
@@ -147,13 +190,17 @@ export async function handleRuntimeMessage(message, sender) {
     case "PLAN_APPROVED":
       console.log(`[Bridge SW] Plano de pesquisa aprovado automaticamente para tarefa ${message.taskId || state.activeTaskId}.`);
       await setState({
-        status: "RESEARCH_IN_PROGRESS"
+        status: "RESEARCH_IN_PROGRESS",
+        lastHeartbeatAt: Date.now()
       });
       return { received: true, status: "RESEARCH_IN_PROGRESS" };
 
     case "RESEARCH_PROGRESS":
     case "HEARTBEAT":
       console.log(`[Bridge SW] Heartbeat recebido para tarefa ${message.taskId || state.activeTaskId} (${message.elapsedMs || 0}ms).`);
+      await setState({
+        lastHeartbeatAt: Date.now()
+      });
       return { received: true };
 
     case "TASK_COMPLETED": {
