@@ -65,7 +65,8 @@ function findApprovalButton(container) {
  */
 export function watchAndApprovePlan(
   container = typeof document !== "undefined" ? document.body : null,
-  timeoutMs = 60000
+  timeoutMs = 60000,
+  options = {}
 ) {
   return new Promise((resolve, reject) => {
     if (!container) {
@@ -104,6 +105,18 @@ export function watchAndApprovePlan(
           cleanup();
           btn.click();
           resolve({ approved: true, buttonText: text });
+          return;
+        }
+
+        // Se geração direta começou sem card de plano (ex: chat padrão com busca na web)
+        if (options.allowDirectResponse !== false && typeof container.querySelector === "function") {
+          const stopBtn = container.querySelector('button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i]');
+          const isGen = container.querySelector('[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar');
+          if (stopBtn || isGen) {
+            cleanup();
+            resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+            return;
+          }
         }
       });
 

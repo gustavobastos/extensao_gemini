@@ -208,7 +208,8 @@ describe("content.js: Orquestração integrada do Content Script", () => {
       doc: document,
       currentUrl: "https://gemini.google.com/app",
       chrome: chromeMock,
-      enableToolSelection: true
+      enableToolSelection: true,
+      requireTool: true
     });
 
     assert.equal(result.success, false);

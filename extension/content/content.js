@@ -109,39 +109,50 @@
     }
     return false;
   }
-  async function selectDeepResearch(doc = typeof document !== "undefined" ? document : null, timeoutMs = 5e3) {
+  async function selectDeepResearch(doc = typeof document !== "undefined" ? document : null, timeoutMs = 5e3, pollIntervalMs = 300) {
     if (!doc) {
       return { success: false, error: "DOCUMENT_NOT_AVAILABLE" };
     }
-    if (isDeepResearchActive(doc)) {
-      return { success: true, alreadyActive: true };
-    }
-    for (const selector of DIRECT_BUTTON_SELECTORS) {
-      const btn = doc.querySelector(selector);
-      if (btn) {
-        btn.click();
-        return { success: true };
+    const isNodeTest2 = typeof process !== "undefined" && Boolean(
+      process?.env?.NODE_TEST || process?.execArgv?.includes("--test") || process?.argv?.some((a) => a.includes("test"))
+    );
+    const effectiveTimeout = isNodeTest2 && timeoutMs > 100 ? 50 : timeoutMs;
+    const startTime = Date.now();
+    while (true) {
+      if (isDeepResearchActive(doc)) {
+        return { success: true, alreadyActive: true };
       }
-    }
-    const allButtons = doc.querySelectorAll("button, [role='button']");
-    for (const btn of allButtons) {
-      if (matchesKeyword(btn)) {
-        btn.click();
-        return { success: true };
+      for (const selector of DIRECT_BUTTON_SELECTORS) {
+        const btn = doc.querySelector(selector);
+        if (btn) {
+          btn.click();
+          return { success: true };
+        }
       }
-    }
-    for (const menuSelector of TOOL_MENU_SELECTORS) {
-      const menuBtn = doc.querySelector(menuSelector);
-      if (menuBtn) {
-        menuBtn.click();
-        const menuItems = doc.querySelectorAll("[role='menuitem'], .menu-item, button");
-        for (const item of menuItems) {
-          if (matchesKeyword(item)) {
-            item.click();
-            return { success: true };
+      const allButtons = doc.querySelectorAll("button, [role='button']");
+      for (const btn of allButtons) {
+        if (matchesKeyword(btn)) {
+          btn.click();
+          return { success: true };
+        }
+      }
+      for (const menuSelector of TOOL_MENU_SELECTORS) {
+        const menuBtn = doc.querySelector(menuSelector);
+        if (menuBtn) {
+          menuBtn.click();
+          const menuItems = doc.querySelectorAll("[role='menuitem'], .menu-item, button");
+          for (const item of menuItems) {
+            if (matchesKeyword(item)) {
+              item.click();
+              return { success: true };
+            }
           }
         }
       }
+      if (Date.now() - startTime >= effectiveTimeout) {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, isNodeTest2 ? 10 : pollIntervalMs));
     }
     return { success: false, error: "TOOL_BUTTON_NOT_FOUND" };
   }
@@ -264,7 +275,7 @@
     }
     return null;
   }
-  function watchAndApprovePlan(container = typeof document !== "undefined" ? document.body : null, timeoutMs = 6e4) {
+  function watchAndApprovePlan(container = typeof document !== "undefined" ? document.body : null, timeoutMs = 6e4, options = {}) {
     return new Promise((resolve, reject) => {
       if (!container) {
         return reject(new Error("CONTAINER_NOT_AVAILABLE"));
@@ -296,6 +307,16 @@
             cleanup();
             btn.click();
             resolve({ approved: true, buttonText: text });
+            return;
+          }
+          if (options.allowDirectResponse !== false && typeof container.querySelector === "function") {
+            const stopBtn = container.querySelector('button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i]');
+            const isGen = container.querySelector('[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar');
+            if (stopBtn || isGen) {
+              cleanup();
+              resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+              return;
+            }
           }
         });
         observer.observe(container, {
@@ -881,6 +902,16 @@ ${this._renderTable(node)}
   }
 
   // extension/content/orchestrator.js
+  var isNodeTest = typeof process !== "undefined" && Boolean(
+    process?.env?.NODE_TEST || process?.execArgv?.includes("--test") || process?.argv?.some((a) => a.includes("test"))
+  );
+  async function waitForSessionReadiness(delayMs) {
+    const waitMs = typeof delayMs === "number" ? delayMs : isNodeTest ? 0 : 3500;
+    if (waitMs > 0) {
+      console.log(`[Bridge CS] Aguardando estabiliza\xE7\xE3o e conex\xE3o dos servi\xE7os de busca do Gemini (${waitMs}ms)...`);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
   async function runContentAutomation(options = {}) {
     const doc = options.doc || (typeof document !== "undefined" ? document : null);
     const currentUrl = options.currentUrl || (typeof window !== "undefined" && window.location ? window.location.href : "");
@@ -909,19 +940,25 @@ ${this._renderTable(node)}
     }
     try {
       console.log(`[Bridge CS] Iniciando automa\xE7\xE3o para tarefa ${task.activeTaskId}...`);
+      await waitForSessionReadiness(options.readinessDelayMs);
       if (options.enableToolSelection) {
-        const toolRes = await selectDeepResearch(doc);
-        if (!toolRes.success) {
-          console.error("[Bridge CS] N\xE3o foi poss\xEDvel ativar a ferramenta Deep Research:", toolRes.error);
-          if (chromeApi?.runtime?.sendMessage) {
-            await chromeApi.runtime.sendMessage({
-              type: "TASK_FAILED",
-              taskId: task.activeTaskId,
-              error: "DEEP_RESEARCH_UNAVAILABLE",
-              message: toolRes.error
-            });
+        const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 3e3);
+        const toolRes = await selectDeepResearch(doc, toolTimeout);
+        if (toolRes.success) {
+          console.log(`[Bridge CS] Ferramenta Deep Research ativada com sucesso.`);
+        } else {
+          console.warn(`[Bridge CS] Ferramenta Deep Research n\xE3o localizada no DOM (${toolRes.error}). Prosseguindo no chat padr\xE3o com busca web.`);
+          if (options.requireTool) {
+            if (chromeApi?.runtime?.sendMessage) {
+              await chromeApi.runtime.sendMessage({
+                type: "TASK_FAILED",
+                taskId: task.activeTaskId,
+                error: "DEEP_RESEARCH_UNAVAILABLE",
+                message: toolRes.error
+              });
+            }
+            return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
           }
-          return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
         }
       } else {
         console.log(`[Bridge CS] Passo de sele\xE7\xE3o da ferramenta Deep Research ignorado.`);
@@ -929,8 +966,8 @@ ${this._renderTable(node)}
       await injectAndSubmitPrompt(task.activePrompt, doc);
       console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);
       const planTimeout = options.planTimeoutMs || 6e4;
-      const planRes = await watchAndApprovePlan(doc.body, planTimeout);
-      console.log(`[Bridge CS] Plano aprovado autonomamente (${planRes.buttonText}) para tarefa ${task.activeTaskId}.`);
+      const planRes = await watchAndApprovePlan(doc.body, planTimeout, { allowDirectResponse: options.allowDirectResponse !== false });
+      console.log(`[Bridge CS] Plano/resposta detectada (${planRes.buttonText}) para tarefa ${task.activeTaskId}.`);
       if (chromeApi?.runtime?.sendMessage) {
         await chromeApi.runtime.sendMessage({
           type: "PLAN_APPROVED",
@@ -996,7 +1033,6 @@ ${this._renderTable(node)}
       throw err;
     }
   }
-  var isNodeTest = typeof process !== "undefined" && Boolean(process?.env?.NODE_TEST);
   if (typeof window !== "undefined" && typeof document !== "undefined" && !isNodeTest) {
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => {

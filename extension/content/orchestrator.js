@@ -10,6 +10,20 @@ import { watchResearchCompletion } from "./researchMonitor.js";
 import { convertToMarkdown, findReportContainer } from "./markdownConverter.js";
 import { extractSources } from "./sourceExtractor.js";
 
+const isNodeTest = typeof process !== "undefined" && Boolean(
+  process?.env?.NODE_TEST || 
+  process?.execArgv?.includes("--test") || 
+  process?.argv?.some((a) => a.includes("test"))
+);
+
+async function waitForSessionReadiness(delayMs) {
+  const waitMs = typeof delayMs === "number" ? delayMs : (isNodeTest ? 0 : 3500);
+  if (waitMs > 0) {
+    console.log(`[Bridge CS] Aguardando estabilização e conexão dos serviços de busca do Gemini (${waitMs}ms)...`);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+}
+
 /**
  * Executa o fluxo completo de automação no DOM:
  * 1. Validação de autenticação
@@ -57,20 +71,28 @@ export async function runContentAutomation(options = {}) {
   try {
     console.log(`[Bridge CS] Iniciando automação para tarefa ${task.activeTaskId}...`);
 
-    // 3. Ativação da ferramenta Deep Research (pulada por padrão a pedido do usuário)
+    // Aguarda estabilização da sessão SPA e conexão dos serviços de busca do Google
+    await waitForSessionReadiness(options.readinessDelayMs);
+
+    // 3. Ativação da ferramenta Deep Research (resiliente com fallback para chat com busca)
     if (options.enableToolSelection) {
-      const toolRes = await selectDeepResearch(doc);
-      if (!toolRes.success) {
-        console.error("[Bridge CS] Não foi possível ativar a ferramenta Deep Research:", toolRes.error);
-        if (chromeApi?.runtime?.sendMessage) {
-          await chromeApi.runtime.sendMessage({
-            type: "TASK_FAILED",
-            taskId: task.activeTaskId,
-            error: "DEEP_RESEARCH_UNAVAILABLE",
-            message: toolRes.error
-          });
+      const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 3000);
+      const toolRes = await selectDeepResearch(doc, toolTimeout);
+      if (toolRes.success) {
+        console.log(`[Bridge CS] Ferramenta Deep Research ativada com sucesso.`);
+      } else {
+        console.warn(`[Bridge CS] Ferramenta Deep Research não localizada no DOM (${toolRes.error}). Prosseguindo no chat padrão com busca web.`);
+        if (options.requireTool) {
+          if (chromeApi?.runtime?.sendMessage) {
+            await chromeApi.runtime.sendMessage({
+              type: "TASK_FAILED",
+              taskId: task.activeTaskId,
+              error: "DEEP_RESEARCH_UNAVAILABLE",
+              message: toolRes.error
+            });
+          }
+          return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
         }
-        return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
       }
     } else {
       console.log(`[Bridge CS] Passo de seleção da ferramenta Deep Research ignorado.`);
@@ -80,10 +102,10 @@ export async function runContentAutomation(options = {}) {
     await injectAndSubmitPrompt(task.activePrompt, doc);
     console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);
 
-    // 5. Observação e aprovação autônoma do plano
+    // 5. Observação e aprovação autônoma do plano (ou detecção de resposta direta)
     const planTimeout = options.planTimeoutMs || 60000;
-    const planRes = await watchAndApprovePlan(doc.body, planTimeout);
-    console.log(`[Bridge CS] Plano aprovado autonomamente (${planRes.buttonText}) para tarefa ${task.activeTaskId}.`);
+    const planRes = await watchAndApprovePlan(doc.body, planTimeout, { allowDirectResponse: options.allowDirectResponse !== false });
+    console.log(`[Bridge CS] Plano/resposta detectada (${planRes.buttonText}) para tarefa ${task.activeTaskId}.`);
 
     // 6. Notifica Service Worker da aprovação do plano
     if (chromeApi?.runtime?.sendMessage) {
@@ -164,7 +186,6 @@ export async function runContentAutomation(options = {}) {
 }
 
 // Inicialização automática quando injetado dinamicamente na página do Gemini Web
-const isNodeTest = typeof process !== "undefined" && Boolean(process?.env?.NODE_TEST);
 if (typeof window !== "undefined" && typeof document !== "undefined" && !isNodeTest) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {

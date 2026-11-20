@@ -69,9 +69,26 @@ describe("planApprover: Observador e aprovação autônoma do plano", () => {
     const { document } = setupDOMEnvironment();
     await assert.rejects(
       async () => {
-        await watchAndApprovePlan(document.body, 50);
+        await watchAndApprovePlan(document.body, 50, { allowDirectResponse: false });
       },
       { message: "PLAN_APPROVAL_TIMEOUT" }
     );
+  });
+
+  it("detecta resposta direta sem card de plano quando indicador de geração aparece no DOM", async () => {
+    const { document } = setupDOMEnvironment();
+    const promise = watchAndApprovePlan(document.body, 500, { allowDirectResponse: true });
+
+    // Simula surgimento de botão Stop / geração ativa direta
+    await new Promise((r) => setTimeout(r, 10));
+    const stopBtn = document.createElement("button");
+    stopBtn.setAttribute("aria-label", "Stop generating");
+    document.body.appendChild(stopBtn);
+    MockMutationObserver.triggerAll([{ type: "childList", addedNodes: [stopBtn] }]);
+
+    const result = await promise;
+    assert.equal(result.approved, false);
+    assert.equal(result.directResponse, true);
+    assert.equal(result.buttonText, "DIRECT_GENERATION");
   });
 });
