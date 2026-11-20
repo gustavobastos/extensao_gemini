@@ -49,11 +49,13 @@ export function findSendButton(doc = typeof document !== "undefined" ? document 
  * Insere sinteticamente o texto do prompt e dispara a submissão.
  * @param {string} promptText Texto do prompt a ser enviado
  * @param {Document} doc
+ * @param {number} waitTimeoutMs Tempo máximo para aguardar botão de envio habilitado
  * @returns {Promise<{ submitted: boolean, method: "button" | "enter" }>}
  */
 export async function injectAndSubmitPrompt(
   promptText,
-  doc = typeof document !== "undefined" ? document : null
+  doc = typeof document !== "undefined" ? document : null,
+  waitTimeoutMs = 3000
 ) {
   if (!doc) {
     throw new Error("DOCUMENT_NOT_AVAILABLE");
@@ -86,7 +88,7 @@ export async function injectAndSubmitPrompt(
     }
   }
 
-  // 3. Despacha eventos nativos para sincronizar frameworks reativos (Lit / Angular)
+  // 3. Despacha eventos nativos para sincronizar frameworks reativos (Lit / Angular / Wiz)
   const InputEventClass = typeof InputEvent !== "undefined" ? InputEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
   const inputEv = new InputEventClass("input", {
     bubbles: true,
@@ -99,12 +101,35 @@ export async function injectAndSubmitPrompt(
   const changeEv = new Event("change", { bubbles: true });
   inputEl.dispatchEvent(changeEv);
 
-  // 4. Localiza o botão de envio
-  const sendBtn = findSendButton(doc);
-  const isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
+  // 4. Aguarda e localiza o botão de envio habilitado
+  const isNodeTest = typeof process !== "undefined" && Boolean(
+    process?.env?.NODE_TEST || 
+    process?.execArgv?.includes("--test") || 
+    process?.argv?.some((a) => a.includes("test"))
+  );
+  const effectiveTimeout = isNodeTest ? 30 : waitTimeoutMs;
+  const pollInterval = isNodeTest ? 10 : 200;
+  const startTime = Date.now();
 
-  if (isButtonUsable) {
-    sendBtn.click();
+  let sendBtn = findSendButton(doc);
+  let isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
+
+  while (!isButtonUsable && (Date.now() - startTime < effectiveTimeout)) {
+    await new Promise((r) => setTimeout(r, pollInterval));
+    sendBtn = findSendButton(doc);
+    isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
+  }
+
+  if (isButtonUsable && sendBtn) {
+    // Despacha cadeia de eventos de ponteiro e clique para máxima fidelidade com interação humana
+    const mouseEvents = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+    for (const evType of mouseEvents) {
+      const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
+      sendBtn.dispatchEvent(new MouseEventClass(evType, { bubbles: true, cancelable: true }));
+    }
+    if (typeof sendBtn.click === "function") {
+      sendBtn.click();
+    }
     return { submitted: true, method: "button" };
   }
 
@@ -114,6 +139,7 @@ export async function injectAndSubmitPrompt(
     key: "Enter",
     code: "Enter",
     keyCode: 13,
+    which: 13,
     bubbles: true,
     cancelable: true
   });

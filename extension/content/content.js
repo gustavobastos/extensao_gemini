@@ -186,7 +186,7 @@
     }
     return null;
   }
-  async function injectAndSubmitPrompt(promptText, doc = typeof document !== "undefined" ? document : null) {
+  async function injectAndSubmitPrompt(promptText, doc = typeof document !== "undefined" ? document : null, waitTimeoutMs = 3e3) {
     if (!doc) {
       throw new Error("DOCUMENT_NOT_AVAILABLE");
     }
@@ -220,10 +220,28 @@
     inputEl.dispatchEvent(inputEv);
     const changeEv = new Event("change", { bubbles: true });
     inputEl.dispatchEvent(changeEv);
-    const sendBtn = findSendButton(doc);
-    const isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
-    if (isButtonUsable) {
-      sendBtn.click();
+    const isNodeTest2 = typeof process !== "undefined" && Boolean(
+      process?.env?.NODE_TEST || process?.execArgv?.includes("--test") || process?.argv?.some((a) => a.includes("test"))
+    );
+    const effectiveTimeout = isNodeTest2 ? 30 : waitTimeoutMs;
+    const pollInterval = isNodeTest2 ? 10 : 200;
+    const startTime = Date.now();
+    let sendBtn = findSendButton(doc);
+    let isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
+    while (!isButtonUsable && Date.now() - startTime < effectiveTimeout) {
+      await new Promise((r) => setTimeout(r, pollInterval));
+      sendBtn = findSendButton(doc);
+      isButtonUsable = sendBtn && !sendBtn.disabled && !sendBtn.hasAttribute?.("disabled");
+    }
+    if (isButtonUsable && sendBtn) {
+      const mouseEvents = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+      for (const evType of mouseEvents) {
+        const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : typeof CustomEvent !== "undefined" ? CustomEvent : Event;
+        sendBtn.dispatchEvent(new MouseEventClass(evType, { bubbles: true, cancelable: true }));
+      }
+      if (typeof sendBtn.click === "function") {
+        sendBtn.click();
+      }
       return { submitted: true, method: "button" };
     }
     const KeyboardEventClass = typeof KeyboardEvent !== "undefined" ? KeyboardEvent : Event;
@@ -231,6 +249,7 @@
       key: "Enter",
       code: "Enter",
       keyCode: 13,
+      which: 13,
       bubbles: true,
       cancelable: true
     });
@@ -941,8 +960,9 @@ ${this._renderTable(node)}
     try {
       console.log(`[Bridge CS] Iniciando automa\xE7\xE3o para tarefa ${task.activeTaskId}...`);
       await waitForSessionReadiness(options.readinessDelayMs);
-      if (options.enableToolSelection) {
-        const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 3e3);
+      const shouldSelectTool = options.enableToolSelection !== false;
+      if (shouldSelectTool) {
+        const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 4e3);
         const toolRes = await selectDeepResearch(doc, toolTimeout);
         if (toolRes.success) {
           console.log(`[Bridge CS] Ferramenta Deep Research ativada com sucesso.`);
@@ -961,7 +981,7 @@ ${this._renderTable(node)}
           }
         }
       } else {
-        console.log(`[Bridge CS] Passo de sele\xE7\xE3o da ferramenta Deep Research ignorado.`);
+        console.log(`[Bridge CS] Passo de sele\xE7\xE3o da ferramenta Deep Research ignorado por configura\xE7\xE3o.`);
       }
       await injectAndSubmitPrompt(task.activePrompt, doc);
       console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);

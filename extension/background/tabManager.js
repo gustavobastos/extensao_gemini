@@ -5,17 +5,18 @@
 import { GEMINI_URL } from "./config.js";
 
 /**
- * Abre a interface do Gemini Web em background (sem roubar foco).
+ * Abre a interface do Gemini Web em primeiro plano para garantir visibilidade e acesso a ferramentas web.
  * @param {string} url URL a abrir (padrão GEMINI_URL)
+ * @param {boolean} active Se a aba deve ser criada com foco (padrão true para evitar throttling)
  * @returns {Promise<chrome.tabs.Tab>} Objeto da aba criada
  */
-export async function openGeminiTab(url = GEMINI_URL) {
+export async function openGeminiTab(url = GEMINI_URL, active = true) {
   return new Promise((resolve, reject) => {
     try {
       chrome.tabs.create(
         {
           url: url,
-          active: false // Essencial para não roubar o foco do usuário
+          active: active
         },
         (tab) => {
           if (chrome.runtime?.lastError) {

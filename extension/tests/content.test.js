@@ -120,14 +120,66 @@ describe("content.js: Orquestração integrada do Content Script", () => {
 
     assert.equal(result.success, true);
     assert.equal(result.taskId, "task-auto-123");
-    // Por padrão a seleção de ferramenta é ignorada
-    assert.equal(toolClicked, false);
+    // Por padrão a seleção de ferramenta é acionada
+    assert.equal(toolClicked, true);
     assert.equal(sendClicked, true);
     assert.equal(approveClicked, true);
 
     // Valida que o Service Worker atualizou status para RESEARCH_IN_PROGRESS
     const updatedState = await getState();
     assert.equal(updatedState.status, "RESEARCH_IN_PROGRESS");
+  });
+
+  it("permite ignorar a seleção de ferramenta quando enableToolSelection é explicitamente false", async () => {
+    const { document } = setupDOMEnvironment("https://gemini.google.com/app");
+
+    await setState({
+      activeTaskId: "task-tool-skip",
+      activePrompt: "Pesquisa Sem Seleção de Ferramenta",
+      status: "TAB_OPENED"
+    });
+
+    chromeMock.runtime.onMessage.addListener(async (msg) => {
+      return handleRuntimeMessage(msg);
+    });
+
+    const rich = document.createElement("rich-textarea");
+    const inputDiv = document.createElement("div");
+    inputDiv.setAttribute("contenteditable", "true");
+    rich.appendChild(inputDiv);
+    document.body.appendChild(rich);
+
+    const toolBtn = document.createElement("button");
+    toolBtn.setAttribute("aria-label", "Deep Research");
+    let toolClicked = false;
+    toolBtn.addEventListener("click", () => {
+      toolClicked = true;
+    });
+    document.body.appendChild(toolBtn);
+
+    const sendBtn = document.createElement("button");
+    sendBtn.setAttribute("aria-label", "Send prompt");
+    sendBtn.addEventListener("click", () => {});
+    document.body.appendChild(sendBtn);
+
+    const planPromise = runContentAutomation({
+      doc: document,
+      currentUrl: "https://gemini.google.com/app",
+      chrome: chromeMock,
+      planTimeoutMs: 2000,
+      enableToolSelection: false,
+      stopAfterPlanApproval: true
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+    const approveBtn = document.createElement("button");
+    approveBtn.setAttribute("aria-label", "Start research");
+    document.body.appendChild(approveBtn);
+    MockMutationObserver.triggerAll([{ type: "childList", addedNodes: [approveBtn] }]);
+
+    const result = await planPromise;
+    assert.equal(result.success, true);
+    assert.equal(toolClicked, false);
   });
 
   it("aciona a seleção de ferramenta quando enableToolSelection é explicitamente true", async () => {

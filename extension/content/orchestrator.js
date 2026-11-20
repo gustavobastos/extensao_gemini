@@ -74,9 +74,10 @@ export async function runContentAutomation(options = {}) {
     // Aguarda estabilização da sessão SPA e conexão dos serviços de busca do Google
     await waitForSessionReadiness(options.readinessDelayMs);
 
-    // 3. Ativação da ferramenta Deep Research (resiliente com fallback para chat com busca)
-    if (options.enableToolSelection) {
-      const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 3000);
+    // 3. Ativação da ferramenta Deep Research (habilitada por padrão, com fallback resiliente)
+    const shouldSelectTool = options.enableToolSelection !== false;
+    if (shouldSelectTool) {
+      const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 4000);
       const toolRes = await selectDeepResearch(doc, toolTimeout);
       if (toolRes.success) {
         console.log(`[Bridge CS] Ferramenta Deep Research ativada com sucesso.`);
@@ -95,7 +96,7 @@ export async function runContentAutomation(options = {}) {
         }
       }
     } else {
-      console.log(`[Bridge CS] Passo de seleção da ferramenta Deep Research ignorado.`);
+      console.log(`[Bridge CS] Passo de seleção da ferramenta Deep Research ignorado por configuração.`);
     }
 
     // 4. Injeção e submissão do prompt sintético

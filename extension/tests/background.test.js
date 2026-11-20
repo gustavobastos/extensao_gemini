@@ -61,11 +61,11 @@ test("Service Worker: handlePollTick com tarefa abre aba em background e atualiz
 
   await handlePollTick();
 
-  // Verifica se a aba foi aberta com active: false
+  // Verifica se a aba foi aberta com active: true
   const tabs = chromeMock.tabs._getTabs();
   assert.equal(tabs.size, 1);
   const [openedTab] = tabs.values();
-  assert.equal(openedTab.active, false);
+  assert.equal(openedTab.active, true);
   assert.match(openedTab.url, /gemini\.google\.com/);
 
   // Verifica persistência no storage

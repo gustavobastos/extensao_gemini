@@ -11,22 +11,22 @@ beforeEach(() => {
   chromeMock._reset();
 });
 
-test("tabManager: openGeminiTab cria aba com URL padrão e active: false", async () => {
+test("tabManager: openGeminiTab cria aba com URL padrão e active: true", async () => {
   const tab = await openGeminiTab();
 
   assert.ok(tab);
   assert.ok(tab.id);
   assert.equal(tab.url, GEMINI_URL);
-  assert.equal(tab.active, false);
+  assert.equal(tab.active, true);
 
   const tabs = chromeMock.tabs._getTabs();
   assert.equal(tabs.has(tab.id), true);
-  assert.equal(tabs.get(tab.id).active, false);
+  assert.equal(tabs.get(tab.id).active, true);
 });
 
-test("tabManager: openGeminiTab permite URL customizada", async () => {
+test("tabManager: openGeminiTab permite URL customizada e active configurável", async () => {
   const customUrl = "https://gemini.google.com/app/test";
-  const tab = await openGeminiTab(customUrl);
+  const tab = await openGeminiTab(customUrl, false);
 
   assert.equal(tab.url, customUrl);
   assert.equal(tab.active, false);

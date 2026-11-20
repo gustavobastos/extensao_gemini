@@ -92,6 +92,7 @@ None yet.
 | 2026-11-20 | 261120-l2b | Corrigir falso positivo de auth detector no Gemini Web | complete ✓ |
 | 2026-11-20 | 261120-l7x | Pular passo de selecionar ferramenta Deep Research | complete ✓ |
 | 2026-11-20 | 261120-lht | Estabilidade de sessão e prontidão do DOM no Gemini Web | complete ✓ |
+| 2026-11-20 | 261120-lm1 | Ativar aba em primeiro plano e restaurar Deep Research | complete ✓ |
 
 ## Session Continuity
 
