@@ -21,21 +21,21 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Gemini DOM Automation & Plan Approval
 
-- [ ] **DOM-01**: Content script (`content.js`) injetado que valida se o usuário está logado na interface do Gemini Web.
-- [ ] **DOM-02**: Seleção e ativação automática da ferramenta **Deep Research** na caixa de entrada do chat.
-- [ ] **DOM-03**: Preenchimento do prompt de pesquisa simulando eventos nativos de digitação (`InputEvent`) para compatibilidade com o framework do Gemini.
-- [ ] **DOM-04**: Detecção do card de plano de pesquisa intermediário gerado pelo Gemini e clique automático no botão de confirmação/início sem intervenção humana.
+- [x] **DOM-01**: Content script (`content.js`) injetado que valida se o usuário está logado na interface do Gemini Web.
+- [x] **DOM-02**: Seleção e ativação automática da ferramenta **Deep Research** na caixa de entrada do chat.
+- [x] **DOM-03**: Preenchimento do prompt de pesquisa simulando eventos nativos de digitação (`InputEvent`) para compatibilidade com o framework do Gemini.
+- [x] **DOM-04**: Detecção do card de plano de pesquisa intermediário gerado pelo Gemini e clique automático no botão de confirmação/início sem intervenção humana.
 
 ### Monitoring & Report Extraction
 
-- [ ] **DOM-05**: Monitoramento contínuo da geração assíncrona do relatório (suportando pesquisas de 5 a 20 minutos) sem travar a extensão.
-- [ ] **DOM-06**: Conversão do HTML do relatório final para Markdown limpo e estruturado (via biblioteca Turndown).
-- [ ] **DOM-07**: Extração e estruturação das fontes e links citados no relatório para inclusão no payload de retorno.
+- [x] **DOM-05**: Monitoramento contínuo da geração assíncrona do relatório (suportando pesquisas de 5 a 20 minutos) sem travar a extensão.
+- [x] **DOM-06**: Conversão do HTML do relatório final para Markdown limpo e estruturado (via biblioteca Turndown).
+- [x] **DOM-07**: Extração e estruturação das fontes e links citados no relatório para inclusão no payload de retorno.
 
 ### Reliability & Error Handling
 
-- [ ] **REL-01**: Tratamento de timeouts e queda de rede com reporte automático para `POST /falha-tarefa`.
-- [ ] **REL-02**: Detecção de deslogamento ou redirecionamento para `accounts.google.com` com envio de código de erro `AUTH_REQUIRED`.
+- [x] **REL-01**: Tratamento de timeouts e queda de rede com reporte automático para `POST /falha-tarefa`.
+- [x] **REL-02**: Detecção de deslogamento ou redirecionamento para `accounts.google.com` com envio de código de erro `AUTH_REQUIRED`.
 
 ## v2 Requirements
 
@@ -64,21 +64,21 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| API-01 | Phase 1 | Pending |
-| API-02 | Phase 1 | Pending |
-| API-03 | Phase 1 | Pending |
+| API-01 | Phase 1 | Complete |
+| API-02 | Phase 1 | Complete |
+| API-03 | Phase 1 | Complete |
 | EXT-01 | Phase 2 | Complete |
 | EXT-02 | Phase 2 | Complete |
 | EXT-03 | Phase 2 | Complete |
-| DOM-01 | Phase 3 | Pending |
-| DOM-02 | Phase 3 | Pending |
-| DOM-03 | Phase 3 | Pending |
-| DOM-04 | Phase 3 | Pending |
-| DOM-05 | Phase 4 | Pending |
-| DOM-06 | Phase 4 | Pending |
-| DOM-07 | Phase 4 | Pending |
-| REL-01 | Phase 5 | Pending |
-| REL-02 | Phase 5 | Pending |
+| DOM-01 | Phase 3 | Complete |
+| DOM-02 | Phase 3 | Complete |
+| DOM-03 | Phase 3 | Complete |
+| DOM-04 | Phase 3 | Complete |
+| DOM-05 | Phase 4 | Complete |
+| DOM-06 | Phase 4 | Complete |
+| DOM-07 | Phase 4 | Complete |
+| REL-01 | Phase 5 | Complete |
+| REL-02 | Phase 5 | Complete |
 
 **Coverage:**
 - v1 requirements: 15 total

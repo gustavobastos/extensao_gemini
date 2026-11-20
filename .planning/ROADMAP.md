@@ -15,7 +15,7 @@ Este roadmap estrutura a construção de uma ponte 100% autônoma entre uma fila
 - [x] **Phase 2: Fundação da Extensão Chrome MV3 & Conexão Localhost** - Extensão Manifest V3 com Service Worker, polling via chrome.alarms e controle de abas. (completed 2026-11-20)
 - [x] **Phase 3: Automação DOM no Gemini Web & Aprovação de Plano** - Content script para checar sessão, ativar Deep Research, enviar prompt e auto-aprovar o plano. (completed 2026-11-20)
 - [x] **Phase 4: Monitoramento Contínuo, Extração de Markdown & Entrega** - Acompanhamento assíncrono de pesquisas longas, conversão Turndown, extração de fontes e entrega ao backend. (completed 2026-11-20)
-- [ ] **Phase 5: Resiliência, Tratamento de Falhas & Validação End-to-End** - Mitigação de deslogamento, timeouts, reconexão e teste completo de ponta a ponta.
+- [x] **Phase 5: Resiliência, Tratamento de Falhas & Validação End-to-End** - Mitigação de deslogamento, timeouts, reconexão e teste completo de ponta a ponta. (completed 2026-11-20)
 
 ## Phase Details
 
@@ -133,7 +133,7 @@ Plans:
 
 Plans:
 
-- [ ] 05-01: Tratamento de exceções, detecção de auth, timeouts e roteiro de validação end-to-end.
+- [x] 05-01: Tratamento de exceções, detecção de auth, timeouts e roteiro de validação end-to-end.
 
 ## Progress
 
@@ -142,8 +142,8 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Backend Local & Fila de Tarefas (FastAPI + SQLite) | 0/2 | Not started | - |
-| 2. Fundação da Extensão Chrome MV3 & Conexão Localhost | 2/2 | Complete    | 2026-11-20 |
-| 3. Automação DOM no Gemini Web & Aprovação de Plano | 0/2 | Not started | - |
-| 4. Monitoramento Contínuo, Extração de Markdown & Entrega | 2/2 | Complete   | 2026-11-20 |
-| 5. Resiliência, Tratamento de Falhas & Validação End-to-End | 0/1 | Not started | - |
+| 1. Backend Local & Fila de Tarefas (FastAPI + SQLite) | 2/2 | Complete | 2026-11-20 |
+| 2. Fundação da Extensão Chrome MV3 & Conexão Localhost | 2/2 | Complete | 2026-11-20 |
+| 3. Automação DOM no Gemini Web & Aprovação de Plano | 2/2 | Complete | 2026-11-20 |
+| 4. Monitoramento Contínuo, Extração de Markdown & Entrega | 2/2 | Complete | 2026-11-20 |
+| 5. Resiliência, Tratamento de Falhas & Validação End-to-End | 1/1 | Complete | 2026-11-20 |
