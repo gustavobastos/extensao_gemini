@@ -5,6 +5,7 @@ import {
   findInputElement,
   findSendButton,
   isButtonReady,
+  resolveClickableTarget,
   injectAndSubmitPrompt
 } from "../content/promptInjector.js";
 
@@ -123,6 +124,29 @@ describe("promptInjector: Injeção sintética de prompt e submissão", () => {
 
     const found = findSendButton(document);
     assert.equal(found, btn);
+  });
+
+  it("resolveClickableTarget resolve botão interno dentro de componente ou shadowRoot", () => {
+    const { document } = setupDOMEnvironment();
+    const host = document.createElement("gem-icon-button");
+    const innerBtn = document.createElement("button");
+    host.appendChild(innerBtn);
+    document.body.appendChild(host);
+
+    const resolved = resolveClickableTarget(host);
+    assert.equal(resolved, innerBtn);
+  });
+
+  it("findSendButton localiza gem-icon-button.send-button e resolve botão interno", () => {
+    const { document } = setupDOMEnvironment();
+    const host = document.createElement("gem-icon-button");
+    host.classList.add("send-button");
+    const innerBtn = document.createElement("button");
+    host.appendChild(innerBtn);
+    document.body.appendChild(host);
+
+    const found = findSendButton(document);
+    assert.equal(found, innerBtn);
   });
 
   it("injectAndSubmitPrompt lança erro se não encontrar elemento de entrada", async () => {

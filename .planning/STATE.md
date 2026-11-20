@@ -96,6 +96,7 @@ None.
 | 2026-11-20 | 261120-lm1 | Ativar aba em primeiro plano e restaurar Deep Research | complete ✓ |
 | 2026-11-20 | 261120-lr3 | Remover selecao de ferramentas e desacelerar clique de envio | complete ✓ |
 | 2026-11-20 | 261120-lw5 | Corrigir clique no botao de envio do Gemini Web | complete ✓ |
+| 2026-11-20 | 261120-lz1 | Garantir clique e submissao infalivel do botao de envio | complete ✓ |
 
 ## Session Continuity
 

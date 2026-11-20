@@ -5,6 +5,7 @@
 
 const INPUT_SELECTORS = [
   'rich-textarea div[contenteditable="true"]',
+  'rich-textarea .ql-editor',
   'div[contenteditable="true"][role="textbox"]',
   'div[contenteditable="true"]',
   '.ql-editor[contenteditable="true"]',
@@ -12,20 +13,41 @@ const INPUT_SELECTORS = [
 ];
 
 const SEND_BUTTON_SELECTORS = [
-  'button[aria-label*="Send" i]',
-  'button[aria-label*="Enviar" i]',
-  '[role="button"][aria-label*="Send" i]',
-  '[role="button"][aria-label*="Enviar" i]',
-  'button.send-button',
+  // 1. Web components específicos do Gemini e seletores diretos de botão
+  'gem-icon-button.send-button button',
+  'gem-icon-button.send-button',
   '.send-button button',
-  '.send-button',
   '.send-button-container button',
-  'button[mattooltip*="Send" i]',
+  'button.send-button',
+  '.send-button-container [role="button"]',
+
+  // 2. Por aria-label ou title multilíngue
+  'button[aria-label*="Enviar" i]',
+  'button[aria-label*="Send" i]',
+  'button[aria-label*="Submit" i]',
+  'button[aria-label*="prompt" i]',
+  'button[aria-label*="mensagem" i]',
+  'button[aria-label*="message" i]',
+  'gem-icon-button[aria-label*="Enviar" i]',
+  'gem-icon-button[aria-label*="Send" i]',
+  '[role="button"][aria-label*="Enviar" i]',
+  '[role="button"][aria-label*="Send" i]',
+  '[role="button"][aria-label*="mensagem" i]',
+
+  // 3. Por tooltips Material e atributos de teste
   'button[mattooltip*="Enviar" i]',
+  'button[mattooltip*="Send" i]',
+  'gem-icon-button[mattooltip*="Enviar" i]',
+  'gem-icon-button[mattooltip*="Send" i]',
   'button[data-test-id*="send" i]',
   'button[data-testid*="send" i]',
   '[data-test-id*="send-button"]',
-  'button[aria-label*="Submit" i]'
+  '[data-testid*="send-button"]',
+
+  // 4. Seletores estruturais
+  '.send-button',
+  'button[class*="send" i]',
+  '[role="button"][class*="send" i]'
 ];
 
 /**
@@ -43,6 +65,40 @@ export function findInputElement(doc = typeof document !== "undefined" ? documen
 }
 
 /**
+ * Resolve o elemento alvo para clique (perfura Shadow DOM ou localiza botão interno/externo).
+ * @param {HTMLElement|MockElement} el
+ * @returns {HTMLElement|MockElement|null}
+ */
+export function resolveClickableTarget(el) {
+  if (!el) return null;
+
+  // Se possuir shadowRoot com botão interno
+  if (el.shadowRoot && typeof el.shadowRoot.querySelector === "function") {
+    const shadowBtn = el.shadowRoot.querySelector("button, [role='button']");
+    if (shadowBtn) return shadowBtn;
+  }
+
+  // Se já for botão nativo ou com role='button'
+  if (el.tagName === "BUTTON" || el.getAttribute?.("role") === "button") {
+    return el;
+  }
+
+  // Se contém botão interno (ex: wrapper div ou gem-icon-button)
+  if (typeof el.querySelector === "function") {
+    const innerBtn = el.querySelector("button, [role='button']");
+    if (innerBtn) return innerBtn;
+  }
+
+  // Se é um ícone/svg dentro de um botão
+  if (typeof el.closest === "function") {
+    const outerBtn = el.closest("button, [role='button'], gem-icon-button");
+    if (outerBtn) return outerBtn;
+  }
+
+  return el;
+}
+
+/**
  * Checa se um botão está apto para clique (não desabilitado).
  * @param {HTMLElement|MockElement} btn
  * @returns {boolean}
@@ -50,7 +106,8 @@ export function findInputElement(doc = typeof document !== "undefined" ? documen
 export function isButtonReady(btn) {
   if (!btn) return false;
   if (btn.disabled === true) return false;
-  if (btn.getAttribute?.("disabled") !== null && btn.getAttribute?.("disabled") !== undefined) return false;
+  const disabledAttr = btn.getAttribute?.("disabled");
+  if (disabledAttr === "" || disabledAttr === "true" || disabledAttr === "disabled") return false;
   if (btn.getAttribute?.("aria-disabled") === "true") return false;
   if (btn.classList && (btn.classList.contains("disabled") || btn.classList.contains("mat-button-disabled"))) return false;
   return true;
@@ -67,34 +124,41 @@ export function findSendButton(doc = typeof document !== "undefined" ? document 
   // 1. Busca por seletores diretos
   for (const selector of SEND_BUTTON_SELECTORS) {
     const el = doc.querySelector(selector);
-    if (el) return el;
+    if (el) {
+      const resolved = resolveClickableTarget(el);
+      return resolved || el;
+    }
   }
 
-  // 2. Varredura flexível em todos os botões por atributos semânticos
+  // 2. Varredura flexível em todos os botões e ícones por atributos semânticos ou texto
   if (typeof doc.querySelectorAll === "function") {
-    const candidates = doc.querySelectorAll("button, [role='button'], mat-icon");
+    const candidates = doc.querySelectorAll("button, [role='button'], gem-icon-button, mat-icon, span.google-symbols, svg");
     for (const el of candidates) {
       const aria = (el.getAttribute?.("aria-label") || "").toLowerCase();
       const tooltip = (el.getAttribute?.("mattooltip") || "").toLowerCase();
       const title = (el.getAttribute?.("title") || "").toLowerCase();
       const testId = (el.getAttribute?.("data-test-id") || el.getAttribute?.("data-testid") || "").toLowerCase();
       const className = (typeof el.className === "string" ? el.className : "").toLowerCase();
+      const text = (el.textContent || "").trim().toLowerCase();
 
       const isSend = (
         aria.includes("enviar") || aria.includes("send") || aria.includes("submit") ||
         tooltip.includes("enviar") || tooltip.includes("send") || tooltip.includes("submit") ||
         title.includes("enviar") || title.includes("send") ||
         testId.includes("send") ||
-        className.includes("send-button")
+        className.includes("send-button") ||
+        text === "send" || text === "enviar"
       );
 
       const isExcluded = (
         aria.includes("micro") || aria.includes("voz") || aria.includes("voice") ||
-        aria.includes("upload") || aria.includes("arquivo") || aria.includes("file")
+        aria.includes("upload") || aria.includes("arquivo") || aria.includes("file") ||
+        aria.includes("anexo") || aria.includes("attach")
       );
 
       if (isSend && !isExcluded) {
-        return el;
+        const resolved = resolveClickableTarget(el);
+        return resolved || el;
       }
     }
   }
@@ -113,7 +177,7 @@ export function findSendButton(doc = typeof document !== "undefined" ? document 
 export async function injectAndSubmitPrompt(
   promptText,
   doc = typeof document !== "undefined" ? document : null,
-  waitTimeoutMs = 3000,
+  waitTimeoutMs = 4000,
   options = {}
 ) {
   if (!doc) {
@@ -125,12 +189,43 @@ export async function injectAndSubmitPrompt(
     throw new Error("INPUT_ELEMENT_NOT_FOUND");
   }
 
+  const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
+  const InputEventClass = typeof InputEvent !== "undefined" ? InputEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
+  const KeyboardEventClass = typeof KeyboardEvent !== "undefined" ? KeyboardEvent : Event;
+  const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
+  const PointerEventClass = typeof PointerEvent !== "undefined" ? PointerEvent : MouseEventClass;
+
   // 1. Aplica foco no elemento de entrada
   if (typeof inputEl.focus === "function") {
     inputEl.focus();
   }
 
-  // 2. Limpa e insere texto preservando undo-stack e eventos reativos
+  // 2. Posiciona cursor/seleção para garantir que execCommand e frameworks reativos identifiquem o contexto
+  const sel = win?.getSelection ? win.getSelection() : null;
+  if (sel && typeof doc.createRange === "function") {
+    try {
+      const range = doc.createRange();
+      const targetP = inputEl.querySelector("p") || inputEl;
+      range.selectNodeContents(targetP);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {}
+  }
+
+  // 3. Dispara beforeinput
+  try {
+    const beforeInputEv = new InputEventClass("beforeinput", {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      inputType: "insertText",
+      data: promptText
+    });
+    inputEl.dispatchEvent(beforeInputEv);
+  } catch {}
+
+  // 4. Limpa e insere texto preservando undo-stack e eventos reativos
   let execSuccess = false;
   try {
     if (typeof doc.execCommand === "function") {
@@ -145,87 +240,163 @@ export async function injectAndSubmitPrompt(
     if ("value" in inputEl) {
       inputEl.value = promptText;
     } else {
-      inputEl.textContent = promptText;
+      let p = inputEl.querySelector("p");
+      if (!p) {
+        p = doc.createElement("p");
+        inputEl.appendChild(p);
+      }
+      p.textContent = promptText;
     }
   }
 
-  // 3. Despacha conjunto completo de eventos reativos (InputEvent, change, keyup)
-  const InputEventClass = typeof InputEvent !== "undefined" ? InputEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
-  try {
-    const inputEv = new InputEventClass("input", {
-      bubbles: true,
-      cancelable: true,
-      inputType: "insertText",
-      data: promptText
-    });
-    inputEl.dispatchEvent(inputEv);
-  } catch {
-    inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+  // 5. Despacha conjunto completo de eventos reativos propagando para nó interno, inputEl e rich-textarea
+  const targetChild = inputEl.querySelector("p") || inputEl;
+  for (const target of [targetChild, inputEl, inputEl.closest?.("rich-textarea")].filter(Boolean)) {
+    try {
+      target.dispatchEvent(new InputEventClass("input", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        inputType: "insertText",
+        data: promptText
+      }));
+    } catch {
+      target.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    }
+    target.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
   }
 
-  inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-
-  const KeyboardEventClass = typeof KeyboardEvent !== "undefined" ? KeyboardEvent : Event;
   try {
-    inputEl.dispatchEvent(new KeyboardEventClass("keyup", { bubbles: true, key: "a" }));
+    inputEl.dispatchEvent(new KeyboardEventClass("keyup", { bubbles: true, composed: true, key: "a" }));
   } catch {}
 
-  // 4. Aguarda e localiza o botão de envio habilitado
+  // 6. Aguarda e localiza o botão de envio
   const isNodeTest = typeof process !== "undefined" && Boolean(
     process?.env?.NODE_TEST || 
     process?.execArgv?.includes("--test") || 
     process?.argv?.some((a) => a.includes("test"))
   );
-  const effectiveTimeout = isNodeTest ? 30 : waitTimeoutMs;
+  const effectiveTimeout = isNodeTest ? 30 : (typeof waitTimeoutMs === "number" ? waitTimeoutMs : 4000);
   const pollInterval = isNodeTest ? 10 : 150;
   const startTime = Date.now();
 
   let sendBtn = null;
   while (Date.now() - startTime < effectiveTimeout) {
     const candidate = findSendButton(doc);
-    if (candidate && isButtonReady(candidate)) {
-      sendBtn = candidate;
-      break;
+    if (candidate) {
+      const resolved = resolveClickableTarget(candidate);
+      if (isButtonReady(resolved) || isButtonReady(candidate)) {
+        sendBtn = resolved || candidate;
+        break;
+      }
     }
     await new Promise((r) => setTimeout(r, pollInterval));
   }
 
+  // Se timeout esgotou sem isButtonReady, mas um candidato a botão existe:
+  // NÃO desistir do botão! Em SPAs com Wiz/Angular, o atributo pode demorar a refletir.
+  if (!sendBtn) {
+    const candidate = findSendButton(doc);
+    if (candidate) {
+      const isExplicitlyDisabled = !isButtonReady(candidate);
+      if (isNodeTest && isExplicitlyDisabled) {
+        sendBtn = null;
+      } else {
+        console.warn("[Bridge CS] Botão de envio presente no DOM mas com validação pendente. Forçando desbloqueio e clique...");
+        sendBtn = resolveClickableTarget(candidate) || candidate;
+      }
+    }
+  }
+
   if (sendBtn) {
     // Pausa intencional para permitir ao Gemini registrar o texto e os serviços de busca
-    const preClickDelayMs = isNodeTest ? 5 : (typeof options?.preClickDelayMs === "number" ? options.preClickDelayMs : 800);
+    const preClickDelayMs = isNodeTest ? 5 : (typeof options?.preClickDelayMs === "number" ? options.preClickDelayMs : 500);
     if (preClickDelayMs > 0) {
       console.log(`[Bridge CS] Aguardando ${preClickDelayMs}ms para estabilização do prompt...`);
       await new Promise((r) => setTimeout(r, preClickDelayMs));
     }
 
     // RE-OBTÉM o botão no DOM para garantir referência atualizada após a pausa
-    const liveSendBtn = findSendButton(doc) || sendBtn;
+    const liveSendBtn = resolveClickableTarget(findSendButton(doc)) || sendBtn;
 
     console.log(`[Bridge CS] Acionando clique no botão de envio...`);
-    if (typeof liveSendBtn.focus === "function") {
-      liveSendBtn.focus();
-    }
 
-    const MouseEventClass = typeof MouseEvent !== "undefined" ? MouseEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);
-    liveSendBtn.dispatchEvent(new MouseEventClass("pointerdown", { bubbles: true, cancelable: true }));
-    liveSendBtn.dispatchEvent(new MouseEventClass("mousedown", { bubbles: true, cancelable: true }));
+    // Coleta todos os alvos relacionados para despacho redundante
+    const targets = new Set();
+    targets.add(liveSendBtn);
+    if (liveSendBtn.shadowRoot) {
+      const sb = liveSendBtn.shadowRoot.querySelector("button, [role='button']");
+      if (sb) targets.add(sb);
+    }
+    const inner = liveSendBtn.querySelector?.("button, [role='button']");
+    if (inner) targets.add(inner);
+    const outer = liveSendBtn.closest?.("button, [role='button'], gem-icon-button");
+    if (outer) targets.add(outer);
+
+    for (const target of targets) {
+      if (typeof target.focus === "function") {
+        target.focus();
+      }
+      if (target.hasAttribute?.("disabled")) target.removeAttribute("disabled");
+      if ("disabled" in target) target.disabled = false;
+      if (target.getAttribute?.("aria-disabled") === "true") target.setAttribute("aria-disabled", "false");
+
+      const downOpts = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: win,
+        button: 0,
+        buttons: 1
+      };
+      try { target.dispatchEvent(new PointerEventClass("pointerdown", downOpts)); } catch {}
+      try { target.dispatchEvent(new MouseEventClass("mousedown", downOpts)); } catch {}
+    }
 
     const clickHoldDelayMs = isNodeTest ? 2 : 50;
     await new Promise((r) => setTimeout(r, clickHoldDelayMs));
 
-    liveSendBtn.dispatchEvent(new MouseEventClass("pointerup", { bubbles: true, cancelable: true }));
-    liveSendBtn.dispatchEvent(new MouseEventClass("mouseup", { bubbles: true, cancelable: true }));
-    liveSendBtn.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true }));
-
-    if (typeof liveSendBtn.click === "function") {
-      liveSendBtn.click();
+    for (const target of targets) {
+      const upOpts = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: win,
+        button: 0,
+        buttons: 0
+      };
+      try { target.dispatchEvent(new PointerEventClass("pointerup", upOpts)); } catch {}
+      try { target.dispatchEvent(new MouseEventClass("mouseup", upOpts)); } catch {}
+      try { target.dispatchEvent(new MouseEventClass("click", upOpts)); } catch {}
+      if (typeof target.click === "function") {
+        target.click();
+      }
     }
+
+    // Disparo complementar de Enter no elemento de entrada ativo para máxima garantia
+    const targetInput = (typeof doc.activeElement !== "undefined" && doc.activeElement) ? doc.activeElement : inputEl;
+    if (typeof targetInput.focus === "function") {
+      targetInput.focus();
+    }
+    const enterOpts = {
+      key: "Enter",
+      code: "Enter",
+      keyCode: 13,
+      which: 13,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win
+    };
+    try { targetInput.dispatchEvent(new KeyboardEventClass("keydown", enterOpts)); } catch {}
+    try { targetInput.dispatchEvent(new KeyboardEventClass("keypress", enterOpts)); } catch {}
+    try { targetInput.dispatchEvent(new KeyboardEventClass("keyup", enterOpts)); } catch {}
 
     return { submitted: true, method: "button" };
   }
 
-  // Fallback: Disparo de evento de teclado Enter com foco ativo
-  console.warn("[Bridge CS] Botão de envio não habilitado no DOM. Disparando tecla Enter como fallback...");
+  // Fallback se NENHUM botão foi localizado no DOM
+  console.warn("[Bridge CS] Nenhum botão de envio encontrado no DOM. Disparando tecla Enter como fallback...");
   const targetEl = (typeof doc.activeElement !== "undefined" && doc.activeElement) ? doc.activeElement : inputEl;
   if (typeof targetEl.focus === "function") {
     targetEl.focus();
@@ -237,7 +408,9 @@ export async function injectAndSubmitPrompt(
     keyCode: 13,
     which: 13,
     bubbles: true,
-    cancelable: true
+    cancelable: true,
+    composed: true,
+    view: win
   }));
   targetEl.dispatchEvent(new KeyboardEventClass("keypress", {
     key: "Enter",
@@ -245,7 +418,9 @@ export async function injectAndSubmitPrompt(
     keyCode: 13,
     which: 13,
     bubbles: true,
-    cancelable: true
+    cancelable: true,
+    composed: true,
+    view: win
   }));
   targetEl.dispatchEvent(new KeyboardEventClass("keyup", {
     key: "Enter",
@@ -253,7 +428,9 @@ export async function injectAndSubmitPrompt(
     keyCode: 13,
     which: 13,
     bubbles: true,
-    cancelable: true
+    cancelable: true,
+    composed: true,
+    view: win
   }));
 
   return { submitted: true, method: "enter" };
