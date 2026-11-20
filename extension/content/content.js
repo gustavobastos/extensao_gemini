@@ -909,18 +909,22 @@ ${this._renderTable(node)}
     }
     try {
       console.log(`[Bridge CS] Iniciando automa\xE7\xE3o para tarefa ${task.activeTaskId}...`);
-      const toolRes = await selectDeepResearch(doc);
-      if (!toolRes.success) {
-        console.error("[Bridge CS] N\xE3o foi poss\xEDvel ativar a ferramenta Deep Research:", toolRes.error);
-        if (chromeApi?.runtime?.sendMessage) {
-          await chromeApi.runtime.sendMessage({
-            type: "TASK_FAILED",
-            taskId: task.activeTaskId,
-            error: "DEEP_RESEARCH_UNAVAILABLE",
-            message: toolRes.error
-          });
+      if (options.enableToolSelection) {
+        const toolRes = await selectDeepResearch(doc);
+        if (!toolRes.success) {
+          console.error("[Bridge CS] N\xE3o foi poss\xEDvel ativar a ferramenta Deep Research:", toolRes.error);
+          if (chromeApi?.runtime?.sendMessage) {
+            await chromeApi.runtime.sendMessage({
+              type: "TASK_FAILED",
+              taskId: task.activeTaskId,
+              error: "DEEP_RESEARCH_UNAVAILABLE",
+              message: toolRes.error
+            });
+          }
+          return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
         }
-        return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
+      } else {
+        console.log(`[Bridge CS] Passo de sele\xE7\xE3o da ferramenta Deep Research ignorado.`);
       }
       await injectAndSubmitPrompt(task.activePrompt, doc);
       console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);

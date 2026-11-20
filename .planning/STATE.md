@@ -87,6 +87,7 @@ None yet.
 | Date | ID | Description | Result |
 |------|----|-------------|--------|
 | 2026-11-20 | 261120-l2b | Corrigir falso positivo de auth detector no Gemini Web | complete ✓ |
+| 2026-11-20 | 261120-l7x | Pular passo de selecionar ferramenta Deep Research | complete ✓ |
 
 ## Session Continuity
 

@@ -57,19 +57,23 @@ export async function runContentAutomation(options = {}) {
   try {
     console.log(`[Bridge CS] Iniciando automação para tarefa ${task.activeTaskId}...`);
 
-    // 3. Ativação da ferramenta Deep Research
-    const toolRes = await selectDeepResearch(doc);
-    if (!toolRes.success) {
-      console.error("[Bridge CS] Não foi possível ativar a ferramenta Deep Research:", toolRes.error);
-      if (chromeApi?.runtime?.sendMessage) {
-        await chromeApi.runtime.sendMessage({
-          type: "TASK_FAILED",
-          taskId: task.activeTaskId,
-          error: "DEEP_RESEARCH_UNAVAILABLE",
-          message: toolRes.error
-        });
+    // 3. Ativação da ferramenta Deep Research (pulada por padrão a pedido do usuário)
+    if (options.enableToolSelection) {
+      const toolRes = await selectDeepResearch(doc);
+      if (!toolRes.success) {
+        console.error("[Bridge CS] Não foi possível ativar a ferramenta Deep Research:", toolRes.error);
+        if (chromeApi?.runtime?.sendMessage) {
+          await chromeApi.runtime.sendMessage({
+            type: "TASK_FAILED",
+            taskId: task.activeTaskId,
+            error: "DEEP_RESEARCH_UNAVAILABLE",
+            message: toolRes.error
+          });
+        }
+        return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
       }
-      return { success: false, error: "DEEP_RESEARCH_UNAVAILABLE" };
+    } else {
+      console.log(`[Bridge CS] Passo de seleção da ferramenta Deep Research ignorado.`);
     }
 
     // 4. Injeção e submissão do prompt sintético
