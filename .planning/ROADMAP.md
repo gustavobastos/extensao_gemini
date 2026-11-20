@@ -109,7 +109,12 @@ Plans:
 
 Plans:
 
+**Wave 1**
+
 - [ ] 04-01: Monitoramento assíncrono do DOM até conclusão e integração da biblioteca Turndown.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 04-02: Extração estruturada de citações/fontes, montagem do payload e envio para o backend com fechamento da aba.
 
 ### Phase 5: Resiliência, Tratamento de Falhas & Validação End-to-End
