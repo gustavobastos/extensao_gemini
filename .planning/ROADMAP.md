@@ -59,7 +59,12 @@ Plans:
 
 Plans:
 
+**Wave 1**
+
 - [ ] 02-01: Criação da estrutura da extensão MV3, manifesto com permissões adequadas e Service Worker base.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 02-02: Implementação do alarme de polling periódico e mecanismo de abertura/fechamento de abas.
 
 ### Phase 3: Automação DOM no Gemini Web & Aprovação de Plano
