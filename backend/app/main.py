@@ -1,8 +1,12 @@
+import os
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from pathlib import Path
+from typing import AsyncGenerator, List, Optional
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.app import config
 from backend.app.database import init_db
@@ -16,10 +20,13 @@ from backend.app.models import (
 from backend.app.services import (
     concluir_tarefa,
     criar_tarefa,
+    deletar_tarefa,
     falhar_tarefa,
+    listar_tarefas,
     obter_proxima_tarefa,
     obter_tarefa_por_id,
 )
+
 
 
 @asynccontextmanager
@@ -45,6 +52,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Diretório de arquivos estáticos do Dashboard Web
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+INDEX_HTML_PATH = STATIC_DIR / "index.html"
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", tags=["Dashboard"])
+async def dashboard_raiz():
+    """Serve a aplicação web SPA do Dashboard na raiz /."""
+    if not INDEX_HTML_PATH.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Página do dashboard não encontrada",
+        )
+    return FileResponse(str(INDEX_HTML_PATH), media_type="text/html")
+
 
 @app.get("/health", tags=["Monitoramento"])
 async def health_check():
@@ -62,6 +87,36 @@ async def endpoint_criar_tarefa(payload: TarefaCreate):
     """Enfileira uma nova tarefa de pesquisa para o Gemini Deep Research."""
     tarefa = await criar_tarefa(config.DB_PATH, payload.prompt)
     return tarefa
+
+
+@app.get(
+    "/tarefas",
+    response_model=List[TarefaResponse],
+    tags=["Tarefas"],
+)
+async def endpoint_listar_tarefas(status: Optional[str] = None):
+    """Lista tarefas do banco de dados ordenadas por criação decrescente, com filtro opcional por status."""
+    tarefas = await listar_tarefas(config.DB_PATH, status)
+    return tarefas
+
+
+@app.delete(
+    "/tarefas/{id}",
+    tags=["Tarefas"],
+)
+async def endpoint_deletar_tarefa(id: str):
+    """Exclui uma tarefa do banco SQLite atomicamente pelo ID."""
+    removido = await deletar_tarefa(config.DB_PATH, id)
+    if not removido:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tarefa não encontrada",
+        )
+    return {
+        "status": "sucesso",
+        "mensagem": "Tarefa removida da fila",
+        "id": id,
+    }
 
 
 @app.get(

@@ -168,3 +168,61 @@ async def falhar_tarefa(
         )
         await db.commit()
         return cursor.rowcount > 0
+
+
+async def listar_tarefas(db_path: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Retorna lista de tarefas ordenadas por created_at DESC com suporte a filtro opcional por status."""
+    async with get_db(db_path) as db:
+        if status:
+            query = """
+                SELECT id, prompt, status, markdown_relatorio, fontes, erro, created_at, updated_at
+                FROM tarefas
+                WHERE status = ?
+                ORDER BY created_at DESC
+            """
+            params = (status,)
+        else:
+            query = """
+                SELECT id, prompt, status, markdown_relatorio, fontes, erro, created_at, updated_at
+                FROM tarefas
+                ORDER BY created_at DESC
+            """
+            params = ()
+
+        async with db.execute(query, params) as cursor:
+            rows = await cursor.fetchall()
+            tarefas = []
+            for row in rows:
+                fontes_raw = row["fontes"]
+                fontes = None
+                if fontes_raw:
+                    try:
+                        fontes = json.loads(fontes_raw)
+                    except Exception:
+                        fontes = []
+
+                tarefas.append(
+                    {
+                        "id": row["id"],
+                        "prompt": row["prompt"],
+                        "status": row["status"],
+                        "markdown_relatorio": row["markdown_relatorio"],
+                        "fontes": fontes,
+                        "erro": row["erro"],
+                        "created_at": row["created_at"],
+                        "updated_at": row["updated_at"],
+                    }
+                )
+            return tarefas
+
+
+async def deletar_tarefa(db_path: str, task_id: str) -> bool:
+    """Exclui uma tarefa do banco SQLite atomicamente pelo seu ID único."""
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            "DELETE FROM tarefas WHERE id = ?",
+            (task_id,),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
