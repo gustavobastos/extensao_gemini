@@ -55,3 +55,16 @@ def test_manifest_background_service_worker():
     # Confirma que o arquivo referenciado existe ou está previsto dentro do diretório extension
     worker_path = MANIFEST_PATH.parent / bg.get("service_worker")
     assert worker_path.name == "background.js"
+
+
+def test_manifest_content_scripts():
+    with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    content_scripts = data.get("content_scripts", [])
+    assert len(content_scripts) >= 1
+    cs = content_scripts[0]
+    assert "https://gemini.google.com/*" in cs.get("matches", [])
+    assert "content/content.js" in cs.get("js", [])
+    assert cs.get("run_at") == "document_idle"
+
