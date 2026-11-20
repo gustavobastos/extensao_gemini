@@ -153,7 +153,7 @@ async def falhar_tarefa(
     erro_msg: str,
     codigo_erro: str = "UNKNOWN_ERROR",
 ) -> bool:
-    """Atualiza a tarefa para 'falha' registrando o erro."""
+    """Atualiza a tarefa para 'falha' registrando o erro, desde que não tenha sido concluída."""
     now = _now_iso_utc()
     erro_formatado = f"[{codigo_erro}] {erro_msg}" if codigo_erro else erro_msg
 
@@ -162,7 +162,7 @@ async def falhar_tarefa(
             """
             UPDATE tarefas
             SET status = 'falha', erro = ?, updated_at = ?
-            WHERE id = ?
+            WHERE id = ? AND status != 'concluida'
             """,
             (erro_formatado, now, task_id),
         )

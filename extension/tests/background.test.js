@@ -147,3 +147,27 @@ test("Service Worker: handleTabRemoved ignora fechamento de aba não relacionada
   const state = await getState();
   assert.equal(state.activeTaskId, "task-999");
 });
+
+test("Service Worker: handleTabRemoved ignora fechamento intencional via closeGeminiTab", async () => {
+  const { closeGeminiTab } = await import("../background/tabManager.js");
+  const tab = await chromeMock.tabs.create({ url: "https://gemini.google.com/app" });
+  await setState({
+    activeTaskId: "task-finish",
+    activeTabId: tab.id,
+    status: "RESEARCH_COMPLETED"
+  });
+
+  let failureCalled = false;
+  globalThis.fetch = async () => {
+    failureCalled = true;
+    return { status: 200, ok: true };
+  };
+
+  // Fecha deliberadamente pelo service worker
+  await closeGeminiTab(tab.id);
+
+  // Disparo do evento de remoção do Chrome
+  await handleTabRemoved(tab.id);
+
+  assert.equal(failureCalled, false, "Não deve reportar falha em fechamento intencional");
+});

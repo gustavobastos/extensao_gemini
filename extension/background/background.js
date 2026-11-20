@@ -10,7 +10,7 @@ import {
 } from "./config.js";
 import { getState, setState, clearActiveTaskState } from "./state.js";
 import { fetchNextTask, reportTaskFailure, completeTask } from "./api.js";
-import { openGeminiTab, closeGeminiTab, isTabOpen } from "./tabManager.js";
+import { openGeminiTab, closeGeminiTab, isTabOpen, isTabClosedIntentionally } from "./tabManager.js";
 
 /**
  * Trata o evento de alarme para consultar novas tarefas na fila do backend local
@@ -102,6 +102,12 @@ export async function handlePollTick() {
  * @param {number} closedTabId ID da aba fechada
  */
 export async function handleTabRemoved(closedTabId) {
+  // Ignora encerramentos deliberados realizados pelo Service Worker
+  if (isTabClosedIntentionally(closedTabId)) {
+    console.log(`[Bridge SW] Aba ${closedTabId} fechada deliberadamente pelo Service Worker. Ignorando onRemoved.`);
+    return;
+  }
+
   const state = await getState();
   if (state.activeTabId && state.activeTabId === closedTabId) {
     console.warn(`[Bridge SW] Aba da tarefa ${state.activeTaskId} foi fechada prematuramente!`);
@@ -205,22 +211,24 @@ export async function handleRuntimeMessage(message, sender) {
 
     case "TASK_COMPLETED": {
       const taskId = message.taskId || state.activeTaskId;
+      const tabToClose = state.activeTabId;
       console.log(`[Bridge SW] Tarefa ${taskId} concluída no DOM. Enviando relatório para o backend local...`);
+      // Limpa estado ativo da tarefa antes de qualquer remoção de aba para evitar race conditions
+      await clearActiveTaskState();
+
       const success = await completeTask(taskId, message.markdown, message.fontes || []);
       if (success) {
         console.log(`[Bridge SW] Relatório da tarefa ${taskId} persistido com sucesso no backend.`);
-        if (state.activeTabId) {
-          await closeGeminiTab(state.activeTabId);
+        if (tabToClose) {
+          await closeGeminiTab(tabToClose);
         }
-        await clearActiveTaskState();
         return { success: true };
       } else {
         console.error(`[Bridge SW] Falha ao enviar relatório da tarefa ${taskId} para a API local.`);
         await reportTaskFailure(taskId, "API_DELIVERY_FAILED", "Falha ao registrar conclusão da tarefa na API");
-        if (state.activeTabId) {
-          await closeGeminiTab(state.activeTabId);
+        if (tabToClose) {
+          await closeGeminiTab(tabToClose);
         }
-        await clearActiveTaskState();
         return { success: false, error: "API_DELIVERY_FAILED" };
       }
     }
