@@ -1,13 +1,742 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="h-full bg-slate-900">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gemini Web Deep Research - Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Marked.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              dominant: '#0f172a',
+              secondary: '#1e293b',
+              border: '#334155',
+              accent: '#3b82f6',
+              destructive: '#ef4444',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Estilos de tipografia para o relatório Markdown renderizado */
+    .prose-custom {
+      color: #cbd5e1;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .prose-custom h1 {
+      font-size: 24px;
+      font-weight: 600;
+      color: #f8fafc;
+      margin-top: 1.5rem;
+      margin-bottom: 0.75rem;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 0.5rem;
+    }
+    .prose-custom h2 {
+      font-size: 18px;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    .prose-custom h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin-top: 1rem;
+      margin-bottom: 0.5rem;
+    }
+    .prose-custom p {
+      margin-bottom: 1rem;
+    }
+    .prose-custom ul {
+      list-style-type: disc;
+      padding-left: 1.5rem;
+      margin-bottom: 1rem;
+    }
+    .prose-custom ol {
+      list-style-type: decimal;
+      padding-left: 1.5rem;
+      margin-bottom: 1rem;
+    }
+    .prose-custom li {
+      margin-bottom: 0.25rem;
+    }
+    .prose-custom code {
+      background-color: #0f172a;
+      color: #93c5fd;
+      padding: 0.15rem 0.35rem;
+      border-radius: 0.25rem;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .prose-custom pre {
+      background-color: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 0.5rem;
+      padding: 1rem;
+      overflow-x: auto;
+      margin-bottom: 1rem;
+    }
+    .prose-custom pre code {
+      background-color: transparent;
+      padding: 0;
+      border-radius: 0;
+      color: #e2e8f0;
+    }
+    .prose-custom blockquote {
+      border-left: 3px solid #3b82f6;
+      padding-left: 1rem;
+      color: #94a3b8;
+      font-style: italic;
+      margin-bottom: 1rem;
+    }
+    .prose-custom table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 1rem;
+    }
+    .prose-custom th, .prose-custom td {
+      border: 1px solid #334155;
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+    }
+    .prose-custom th {
+      background-color: #1e293b;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .prose-custom a {
+      color: #60a5fa;
+      text-decoration: underline;
+    }
+    .prose-custom a:hover {
+      color: #93c5fd;
+    }
+  </style>
 </head>
-<body class="bg-slate-900 text-slate-100">
-  <div id="root">
-    <h1>Gemini Web Deep Research - Dashboard</h1>
-    <p>Carregando...</p>
+<body class="h-full flex flex-col font-sans text-slate-200 antialiased bg-slate-900 select-none">
+
+  <!-- Header Superior -->
+  <header class="h-16 bg-slate-800 border-b border-slate-700 px-6 flex items-center justify-between shrink-0 z-10">
+    <div class="flex items-center space-x-3">
+      <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-semibold text-lg shadow-sm">
+        G
+      </div>
+      <div>
+        <h1 class="text-[18px] font-semibold text-slate-100 leading-tight">Gemini Web Deep Research</h1>
+        <p class="text-[12px] text-slate-400">Ponte Autônoma & Dashboard de Gerenciamento de Fila</p>
+      </div>
+    </div>
+
+    <!-- Controles Globais de Atualização -->
+    <div class="flex items-center space-x-4">
+      <div class="flex items-center space-x-2 bg-slate-900/60 px-3 py-1.5 rounded-full border border-slate-700">
+        <span id="auto-refresh-indicator" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span id="auto-refresh-text" class="text-[12px] text-slate-300">Atualização automática ativa (4s)</span>
+        <button id="toggle-refresh-btn" type="button" aria-label="Pausar ou retomar atualização automática" title="Pausar/Retomar auto-refresh" class="ml-2 p-1 text-slate-400 hover:text-slate-100 transition-colors">
+          <svg id="icon-pause" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          <svg id="icon-play" class="w-4 h-4 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        </button>
+      </div>
+
+      <button id="manual-refresh-btn" type="button" aria-label="Atualizar tarefas manualmente" title="Atualizar agora" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Layout Master-Detail -->
+  <div class="flex-1 flex overflow-hidden">
+    
+    <!-- Painel Lateral Esquerdo (Master) -->
+    <aside class="w-[400px] shrink-0 bg-slate-800 border-r border-slate-700 flex flex-col h-full">
+      
+      <!-- Barra de Métricas -->
+      <div class="p-4 border-b border-slate-700 grid grid-cols-5 gap-2 text-center bg-slate-800/80">
+        <div class="bg-slate-900/60 p-2 rounded-md border border-slate-700/60">
+          <div class="text-[12px] text-slate-400">Total</div>
+          <div id="stat-total" class="text-[14px] font-semibold text-slate-100">0</div>
+        </div>
+        <div class="bg-amber-950/30 p-2 rounded-md border border-amber-900/50">
+          <div class="text-[12px] text-amber-300">Pend.</div>
+          <div id="stat-pendente" class="text-[14px] font-semibold text-amber-200">0</div>
+        </div>
+        <div class="bg-blue-950/30 p-2 rounded-md border border-blue-900/50">
+          <div class="text-[12px] text-blue-300">Prog.</div>
+          <div id="stat-em_progresso" class="text-[14px] font-semibold text-blue-200">0</div>
+        </div>
+        <div class="bg-emerald-950/30 p-2 rounded-md border border-emerald-900/50">
+          <div class="text-[12px] text-emerald-300">Conc.</div>
+          <div id="stat-concluida" class="text-[14px] font-semibold text-emerald-200">0</div>
+        </div>
+        <div class="bg-red-950/30 p-2 rounded-md border border-red-900/50">
+          <div class="text-[12px] text-red-300">Falha</div>
+          <div id="stat-falha" class="text-[14px] font-semibold text-red-200">0</div>
+        </div>
+      </div>
+
+      <!-- Barra de Busca & Filtros -->
+      <div class="p-4 border-b border-slate-700 space-y-3">
+        <div class="relative">
+          <input id="search-input" type="text" placeholder="Buscar por prompt ou ID..." class="w-full bg-slate-900 text-slate-200 text-[14px] rounded-lg px-3 py-2 pl-9 border border-slate-700 focus:outline-none focus:border-blue-500 transition-colors placeholder:text-slate-500">
+          <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5" id="filter-pills">
+          <button data-filter="todas" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-blue-600 text-white border border-blue-500">Todas</button>
+          <button data-filter="pendente" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500">Pendentes</button>
+          <button data-filter="em_progresso" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500">Em Progresso</button>
+          <button data-filter="concluida" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500">Concluídas</button>
+          <button data-filter="falha" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500">Falhas</button>
+        </div>
+      </div>
+
+      <!-- Lista de Tarefas -->
+      <div id="task-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+        <!-- Renderizado dinamicamente via JS -->
+      </div>
+    </aside>
+
+    <!-- Painel Direito de Detalhes (Detail) -->
+    <main id="detail-panel" class="flex-1 bg-slate-900 flex flex-col h-full overflow-hidden">
+      <!-- Estado Vazio Inicial -->
+      <div id="detail-empty-state" class="flex-1 flex flex-col items-center justify-center p-8 text-center">
+        <div class="w-16 h-16 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+        </div>
+        <h2 class="text-[18px] font-semibold text-slate-200 mb-1">Nenhuma pesquisa selecionada</h2>
+        <p class="text-[14px] text-slate-400 max-w-md">Selecione uma tarefa na lista lateral para inspecionar os detalhes, fontes citadas e o relatório completo.</p>
+      </div>
+
+      <!-- Estado Ativo com Conteúdo -->
+      <div id="detail-content-state" class="flex-1 flex flex-col h-full hidden overflow-hidden">
+        
+        <!-- Header da Tarefa Selecionada -->
+        <div class="p-6 bg-slate-800/60 border-b border-slate-700 flex flex-col gap-4 shrink-0">
+          <div class="flex items-start justify-between gap-4">
+            <div class="space-y-1 flex-1">
+              <div class="flex items-center gap-2">
+                <span id="detail-status-badge" class="px-2.5 py-0.5 rounded-full text-[12px] font-medium border"></span>
+                <span id="detail-task-id" class="text-[12px] text-slate-400 font-mono"></span>
+              </div>
+              <h2 id="detail-prompt" class="text-[18px] font-semibold text-slate-100 break-words select-text"></h2>
+            </div>
+
+            <!-- Botões de Ação -->
+            <div class="flex items-center gap-3 shrink-0">
+              <button id="copy-report-btn" type="button" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[14px] font-medium bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                <span>Copiar Relatório Markdown</span>
+              </button>
+
+              <button id="delete-task-btn" type="button" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[14px] font-medium bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/50 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                <span>Excluir Tarefa</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Metadados de Data/Hora -->
+          <div class="flex flex-wrap items-center gap-4 text-[12px] text-slate-400 border-t border-slate-700/60 pt-3">
+            <div>Criado em: <span id="detail-created-at" class="text-slate-300"></span></div>
+            <div>Atualizado em: <span id="detail-updated-at" class="text-slate-300"></span></div>
+          </div>
+        </div>
+
+        <!-- Seção de Fontes Citadas -->
+        <div id="sources-section" class="px-6 py-3 bg-slate-800/30 border-b border-slate-700/80 shrink-0 hidden">
+          <div class="text-[12px] font-semibold text-slate-300 mb-2 uppercase tracking-wider">Fontes Citadas:</div>
+          <div id="sources-container" class="flex flex-wrap gap-2">
+            <!-- Chips de fontes gerados via JS -->
+          </div>
+        </div>
+
+        <!-- Callout de Erro para Falhas -->
+        <div id="error-callout" class="m-6 p-4 rounded-lg bg-red-950/40 border border-red-500 text-red-200 hidden shrink-0">
+          <div class="flex items-start gap-3">
+            <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <div>
+              <h3 id="error-title" class="text-[14px] font-semibold text-red-100">Falha na Execução</h3>
+              <p id="error-message" class="text-[14px] text-red-200 mt-1 select-text"></p>
+              <p class="text-[12px] text-red-300 mt-2">Houve uma interrupção durante a automação no Gemini Web. Verifique os logs e repita a requisição.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visualizador do Relatório Markdown / Status em Andamento -->
+        <div class="flex-1 overflow-y-auto p-6 select-text">
+          <div id="in-progress-message" class="flex flex-col items-center justify-center p-12 text-center hidden">
+            <div class="w-12 h-12 rounded-full border-2 border-blue-500 border-t-transparent animate-spin mb-4"></div>
+            <h3 class="text-[18px] font-semibold text-slate-200">Pesquisa em Andamento</h3>
+            <p class="text-[14px] text-slate-400 max-w-md mt-1">A extensão do Chrome está processando esta pesquisa no Gemini Deep Research. O relatório será exibido automaticamente assim que for concluído.</p>
+          </div>
+
+          <div id="report-container" class="prose-custom max-w-none">
+            <!-- Conteúdo Markdown parseado via marked.js -->
+          </div>
+        </div>
+
+      </div>
+    </main>
+
   </div>
+
+  <!-- Modal de Confirmação de Exclusão -->
+  <div id="delete-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-slate-800 border border-slate-700 rounded-xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center gap-3 text-red-400 mb-4">
+        <div class="w-10 h-10 rounded-full bg-red-950/60 border border-red-500/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+        </div>
+        <h3 class="text-[18px] font-semibold text-slate-100">Excluir Tarefa</h3>
+      </div>
+      <p class="text-[14px] text-slate-300 leading-relaxed mb-6">
+        Excluir Tarefa: Tem certeza que deseja remover esta pesquisa permanentemente da fila? Esta ação não pode ser desfeita.
+      </p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="cancel-delete-btn" type="button" class="px-4 py-2 rounded-lg text-[14px] font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
+          Cancelar
+        </button>
+        <button id="confirm-delete-btn" type="button" class="px-4 py-2 rounded-lg text-[14px] font-medium bg-red-600 hover:bg-red-500 text-white transition-colors shadow-sm">
+          Confirmar Exclusão
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificação Flutuante Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 bg-slate-800 border border-blue-500 text-slate-100 px-4 py-2.5 rounded-lg shadow-xl text-[14px] flex items-center gap-2 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+    <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+    <span id="toast-message">Copiado para a área de transferência!</span>
+  </div>
+
+  <!-- Script da Aplicação -->
+  <script>
+    (function () {
+      // Estado da Aplicação
+      let tasks = [];
+      let selectedTaskId = null;
+      let currentFilter = 'todas';
+      let searchQuery = '';
+      let autoRefresh = true;
+      let pollInterval = null;
+      let pendingDeleteTaskId = null;
+
+      // Elementos do DOM
+      const taskListEl = document.getElementById('task-list');
+      const detailEmptyStateEl = document.getElementById('detail-empty-state');
+      const detailContentStateEl = document.getElementById('detail-content-state');
+      const detailStatusBadgeEl = document.getElementById('detail-status-badge');
+      const detailTaskIdEl = document.getElementById('detail-task-id');
+      const detailPromptEl = document.getElementById('detail-prompt');
+      const detailCreatedAtEl = document.getElementById('detail-created-at');
+      const detailUpdatedAtEl = document.getElementById('detail-updated-at');
+      const copyReportBtn = document.getElementById('copy-report-btn');
+      const deleteTaskBtn = document.getElementById('delete-task-btn');
+      const sourcesSectionEl = document.getElementById('sources-section');
+      const sourcesContainerEl = document.getElementById('sources-container');
+      const errorCalloutEl = document.getElementById('error-callout');
+      const errorTitleEl = document.getElementById('error-title');
+      const errorMessageEl = document.getElementById('error-message');
+      const inProgressMessageEl = document.getElementById('in-progress-message');
+      const reportContainerEl = document.getElementById('report-container');
+      const deleteModalEl = document.getElementById('delete-modal');
+      const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+      const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+      const autoRefreshIndicator = document.getElementById('auto-refresh-indicator');
+      const autoRefreshText = document.getElementById('auto-refresh-text');
+      const toggleRefreshBtn = document.getElementById('toggle-refresh-btn');
+      const manualRefreshBtn = document.getElementById('manual-refresh-btn');
+      const iconPause = document.getElementById('icon-pause');
+      const iconPlay = document.getElementById('icon-play');
+      const searchInput = document.getElementById('search-input');
+      const filterPills = document.querySelectorAll('.filter-pill');
+      const toastEl = document.getElementById('toast');
+      const toastMessageEl = document.getElementById('toast-message');
+
+      // Métricas
+      const statTotal = document.getElementById('stat-total');
+      const statPendente = document.getElementById('stat-pendente');
+      const statEmProgresso = document.getElementById('stat-em_progresso');
+      const statConcluida = document.getElementById('stat-concluida');
+      const statFalha = document.getElementById('stat-falha');
+
+      // Mapeamento de Status
+      const statusStyles = {
+        pendente: {
+          bg: 'bg-amber-950/40',
+          text: 'text-amber-200',
+          border: 'border-amber-600',
+          label: 'Pendente',
+          dot: 'bg-amber-500'
+        },
+        em_progresso: {
+          bg: 'bg-blue-950/40',
+          text: 'text-blue-200',
+          border: 'border-blue-500',
+          label: 'Em Progresso',
+          dot: 'bg-blue-400 animate-pulse'
+        },
+        concluida: {
+          bg: 'bg-emerald-950/40',
+          text: 'text-emerald-200',
+          border: 'border-emerald-500',
+          label: 'Concluída',
+          dot: 'bg-emerald-400'
+        },
+        falha: {
+          bg: 'bg-red-950/40',
+          text: 'text-red-200',
+          border: 'border-red-500',
+          label: 'Falha',
+          dot: 'bg-red-400'
+        }
+      };
+
+      function formatDate(isoStr) {
+        if (!isoStr) return '-';
+        try {
+          const d = new Date(isoStr);
+          return d.toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          });
+        } catch (e) {
+          return isoStr;
+        }
+      }
+
+      function showToast(message) {
+        toastMessageEl.textContent = message;
+        toastEl.classList.remove('translate-y-20', 'opacity-0');
+        toastEl.classList.add('translate-y-0', 'opacity-100');
+        setTimeout(() => {
+          toastEl.classList.remove('translate-y-0', 'opacity-100');
+          toastEl.classList.add('translate-y-20', 'opacity-0');
+        }, 3000);
+      }
+
+      function updateMetrics() {
+        const counts = { total: tasks.length, pendente: 0, em_progresso: 0, concluida: 0, falha: 0 };
+        tasks.forEach(t => {
+          if (counts[t.status] !== undefined) {
+            counts[t.status]++;
+          }
+        });
+        statTotal.textContent = counts.total;
+        statPendente.textContent = counts.pendente;
+        statEmProgresso.textContent = counts.em_progresso;
+        statConcluida.textContent = counts.concluida;
+        statFalha.textContent = counts.falha;
+      }
+
+      function filterTasks() {
+        return tasks.filter(task => {
+          const matchesFilter = (currentFilter === 'todas' || task.status === currentFilter);
+          const q = searchQuery.toLowerCase().trim();
+          const matchesSearch = !q || 
+            task.prompt.toLowerCase().includes(q) || 
+            task.id.toLowerCase().includes(q);
+          return matchesFilter && matchesSearch;
+        });
+      }
+
+      function renderList() {
+        const filtered = filterTasks();
+        taskListEl.innerHTML = '';
+
+        if (filtered.length === 0) {
+          const emptyDiv = document.createElement('div');
+          emptyDiv.className = 'p-6 text-center text-slate-500 flex flex-col items-center justify-center';
+          emptyDiv.innerHTML = `
+            <svg class="w-8 h-8 mb-2 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+            <p class="text-[14px] font-semibold text-slate-400">Nenhuma pesquisa registrada</p>
+            <p class="text-[12px] text-slate-500 mt-1 max-w-xs">A fila de pesquisas está vazia no momento. Envie uma nova requisição via API POST /tarefas para iniciar o processamento autônomo.</p>
+          `;
+          taskListEl.appendChild(emptyDiv);
+          return;
+        }
+
+        filtered.forEach(task => {
+          const card = document.createElement('div');
+          const isSelected = (task.id === selectedTaskId);
+          const style = statusStyles[task.status] || statusStyles.pendente;
+
+          card.className = `p-3 rounded-lg border transition-all cursor-pointer relative group ${
+            isSelected 
+              ? 'bg-slate-700/80 border-blue-500 ring-1 ring-blue-500 shadow-md' 
+              : 'bg-slate-900/60 border-slate-700/70 hover:border-slate-500 hover:bg-slate-900/90'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2 mb-1.5">
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${style.bg} ${style.text} ${style.border}">
+                <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                ${style.label}
+              </span>
+              <span class="text-[11px] text-slate-400 font-mono">${task.id.slice(0, 8)}...</span>
+            </div>
+            <p class="text-[13px] text-slate-200 font-medium line-clamp-2 mb-2 leading-snug">${escapeHtml(task.prompt)}</p>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span>${formatDate(task.created_at)}</span>
+              <button data-task-id="${task.id}" class="btn-delete-card opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-400 rounded transition-opacity" title="Excluir da fila" aria-label="Excluir tarefa">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+              </button>
+            </div>
+          `;
+
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('.btn-delete-card')) return;
+            selectedTaskId = task.id;
+            renderList();
+            renderDetail();
+          });
+
+          const deleteBtn = card.querySelector('.btn-delete-card');
+          if (deleteBtn) {
+            deleteBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openDeleteModal(task.id);
+            });
+          }
+
+          taskListEl.appendChild(card);
+        });
+      }
+
+      function escapeHtml(str) {
+        if (!str) return '';
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+      function renderDetail() {
+        const task = tasks.find(t => t.id === selectedTaskId);
+
+        if (!task) {
+          detailEmptyStateEl.classList.remove('hidden');
+          detailContentStateEl.classList.add('hidden');
+          return;
+        }
+
+        detailEmptyStateEl.classList.add('hidden');
+        detailContentStateEl.classList.remove('hidden');
+
+        // Metadados básicos
+        const style = statusStyles[task.status] || statusStyles.pendente;
+        detailStatusBadgeEl.className = `px-2.5 py-0.5 rounded-full text-[12px] font-medium border ${style.bg} ${style.text} ${style.border}`;
+        detailStatusBadgeEl.textContent = style.label;
+        detailTaskIdEl.textContent = `ID: ${task.id}`;
+        detailPromptEl.textContent = task.prompt;
+        detailCreatedAtEl.textContent = formatDate(task.created_at);
+        detailUpdatedAtEl.textContent = formatDate(task.updated_at);
+
+        // Visibilidade de botões
+        if (task.status === 'concluida' && task.markdown_relatorio) {
+          copyReportBtn.classList.remove('hidden');
+        } else {
+          copyReportBtn.classList.add('hidden');
+        }
+
+        // Fontes citadas
+        sourcesContainerEl.innerHTML = '';
+        if (task.status === 'concluida' && task.fontes && task.fontes.length > 0) {
+          sourcesSectionEl.classList.remove('hidden');
+          task.fontes.forEach(f => {
+            const chip = document.createElement('a');
+            chip.href = f.url;
+            chip.target = '_blank';
+            chip.rel = 'noopener noreferrer';
+            chip.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 border border-slate-700 transition-colors shadow-sm';
+            
+            // Extrai domínio limpo
+            let hostname = f.url;
+            try { hostname = new URL(f.url).hostname; } catch (e) {}
+
+            chip.innerHTML = `
+              <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+              <span class="truncate max-w-[220px]" title="${escapeHtml(f.titulo || f.url)}">${escapeHtml(f.titulo || hostname)}</span>
+            `;
+            sourcesContainerEl.appendChild(chip);
+          });
+        } else {
+          sourcesSectionEl.classList.add('hidden');
+        }
+
+        // Alerta de Erro
+        if (task.status === 'falha') {
+          errorCalloutEl.classList.remove('hidden');
+          let code = 'ERRO';
+          let msg = task.erro || 'Erro não especificado';
+          const match = msg.match(/^\[([A-Z0-9_]+)\]\s*(.*)$/);
+          if (match) {
+            code = match[1];
+            msg = match[2];
+          }
+          errorTitleEl.textContent = `Falha na Execução: [${code}]`;
+          errorMessageEl.textContent = msg;
+        } else {
+          errorCalloutEl.classList.add('hidden');
+        }
+
+        // Estado em andamento / pendente vs Relatório Concluído
+        if (task.status === 'pendente' || task.status === 'em_progresso') {
+          inProgressMessageEl.classList.remove('hidden');
+          reportContainerEl.classList.add('hidden');
+        } else if (task.status === 'concluida') {
+          inProgressMessageEl.classList.add('hidden');
+          reportContainerEl.classList.remove('hidden');
+          if (window.marked && task.markdown_relatorio) {
+            reportContainerEl.innerHTML = marked.parse(task.markdown_relatorio);
+          } else {
+            reportContainerEl.innerHTML = `<pre class="whitespace-pre-wrap">${escapeHtml(task.markdown_relatorio || 'Nenhum relatório disponível.')}</pre>`;
+          }
+        } else {
+          inProgressMessageEl.classList.add('hidden');
+          reportContainerEl.classList.add('hidden');
+        }
+      }
+
+      async function carregarTarefas() {
+        try {
+          const res = await fetch('/tarefas');
+          if (!res.ok) throw new Error('Falha ao obter tarefas da API');
+          tasks = await res.json();
+          updateMetrics();
+          renderList();
+          if (selectedTaskId) {
+            renderDetail();
+          }
+        } catch (err) {
+          console.error('Erro na requisição /tarefas:', err);
+        }
+      }
+
+      function startPolling() {
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = setInterval(carregarTarefas, 4000);
+        autoRefresh = true;
+        autoRefreshIndicator.classList.remove('bg-slate-500');
+        autoRefreshIndicator.classList.add('bg-emerald-500', 'animate-pulse');
+        autoRefreshText.textContent = 'Atualização automática ativa (4s)';
+        iconPause.classList.remove('hidden');
+        iconPlay.classList.add('hidden');
+      }
+
+      function stopPolling() {
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = null;
+        autoRefresh = false;
+        autoRefreshIndicator.classList.remove('bg-emerald-500', 'animate-pulse');
+        autoRefreshIndicator.classList.add('bg-slate-500');
+        autoRefreshText.textContent = 'Atualização automática pausada';
+        iconPause.classList.add('hidden');
+        iconPlay.classList.remove('hidden');
+      }
+
+      function openDeleteModal(taskId) {
+        pendingDeleteTaskId = taskId;
+        deleteModalEl.classList.remove('hidden');
+      }
+
+      function closeDeleteModal() {
+        pendingDeleteTaskId = null;
+        deleteModalEl.classList.add('hidden');
+      }
+
+      async function executeDelete() {
+        if (!pendingDeleteTaskId) return;
+        const idToDelete = pendingDeleteTaskId;
+        closeDeleteModal();
+
+        try {
+          const res = await fetch(`/tarefas/${idToDelete}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('Erro ao deletar tarefa');
+          
+          showToast('Tarefa removida com sucesso!');
+          if (selectedTaskId === idToDelete) {
+            selectedTaskId = null;
+          }
+          await carregarTarefas();
+          renderDetail();
+        } catch (err) {
+          console.error('Erro ao deletar tarefa:', err);
+          showToast('Falha ao remover tarefa.');
+        }
+      }
+
+      // Event Listeners
+      toggleRefreshBtn.addEventListener('click', () => {
+        if (autoRefresh) stopPolling();
+        else startPolling();
+      });
+
+      manualRefreshBtn.addEventListener('click', async () => {
+        await carregarTarefas();
+        showToast('Lista de tarefas atualizada!');
+      });
+
+      searchInput.addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderList();
+      });
+
+      filterPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+          filterPills.forEach(p => {
+            p.className = 'filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500';
+          });
+          pill.className = 'filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-blue-600 text-white border border-blue-500';
+          currentFilter = pill.getAttribute('data-filter');
+          renderList();
+        });
+      });
+
+      copyReportBtn.addEventListener('click', async () => {
+        const task = tasks.find(t => t.id === selectedTaskId);
+        if (task && task.markdown_relatorio) {
+          try {
+            await navigator.clipboard.writeText(task.markdown_relatorio);
+            showToast('Relatório copiado para a área de transferência!');
+          } catch (e) {
+            showToast('Erro ao copiar relatório.');
+          }
+        }
+      });
+
+      deleteTaskBtn.addEventListener('click', () => {
+        if (selectedTaskId) {
+          openDeleteModal(selectedTaskId);
+        }
+      });
+
+      cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+      confirmDeleteBtn.addEventListener('click', executeDelete);
+      deleteModalEl.addEventListener('click', (e) => {
+        if (e.target === deleteModalEl) closeDeleteModal();
+      });
+
+      // Inicialização
+      carregarTarefas();
+      startPolling();
+    })();
+  </script>
 </body>
 </html>
