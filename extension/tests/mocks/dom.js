@@ -54,6 +54,8 @@ class MockClassList {
 export class MockElement {
   constructor(tagName) {
     this.tagName = (tagName || "DIV").toUpperCase();
+    this.nodeName = this.tagName;
+    this.nodeType = 1; // Node.ELEMENT_NODE
     this.attributes = new Map();
     this.classList = new MockClassList(this);
     this.children = [];
@@ -61,6 +63,31 @@ export class MockElement {
     this._textContent = "";
     this._listeners = new Map();
     this.isFocused = false;
+  }
+
+  get childNodes() {
+    return this.children;
+  }
+
+  cloneNode(deep = false) {
+    const clone = new MockElement(this.tagName);
+    for (const [k, v] of this.attributes.entries()) {
+      clone.attributes.set(k, v);
+    }
+    clone.classList.value = this.classList.value;
+    clone._textContent = this._textContent;
+    if (deep) {
+      for (const child of this.children) {
+        clone.appendChild(child.cloneNode(true));
+      }
+    }
+    return clone;
+  }
+
+  remove() {
+    if (this.parentNode) {
+      this.parentNode.removeChild(this);
+    }
   }
 
   get textContent() {
