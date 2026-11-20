@@ -82,10 +82,11 @@ export async function fetchNextTask() {
 
     if (res.status === 200) {
       const data = await res.json();
-      if (!data || !data.id) {
+      const task = (data && data.tarefa !== undefined) ? data.tarefa : data;
+      if (!task || !task.id) {
         return null;
       }
-      return data;
+      return task;
     }
 
     console.warn(`[Bridge API] /proxima-tarefa retornou status inesperado: ${res.status}`);

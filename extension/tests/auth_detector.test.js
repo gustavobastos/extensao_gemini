@@ -62,6 +62,27 @@ describe("authDetector: Verificação de autenticação no Gemini Web", () => {
     assert.equal(result.authenticated, true);
   });
 
+  it("detecta autenticado mesmo quando existem links de gerenciamento de conta Google no cabeçalho", () => {
+    const { document } = setupDOMEnvironment("https://gemini.google.com/app");
+    
+    // Link de gerenciamento ou alternância de conta comum no menu do avatar
+    const accountLink = document.createElement("a");
+    accountLink.setAttribute("href", "https://accounts.google.com/SignOutOptions?hl=pt-BR");
+    accountLink.textContent = "Sair de todas as contas";
+    document.body.appendChild(accountLink);
+
+    // Prompt ativo do Gemini
+    const richTextarea = document.createElement("rich-textarea");
+    const inputDiv = document.createElement("div");
+    inputDiv.setAttribute("contenteditable", "true");
+    richTextarea.appendChild(inputDiv);
+    document.body.appendChild(richTextarea);
+
+    const result = checkAuthentication(document, "https://gemini.google.com/app");
+    assert.equal(result.authenticated, true);
+    assert.equal(result.reason, undefined);
+  });
+
   it("detecta não autenticado com PROMPT_AREA_NOT_FOUND se a página estiver em branco/carregando", () => {
     const { document } = setupDOMEnvironment("https://gemini.google.com/app");
     // body vazio sem indicadores

@@ -82,6 +82,12 @@ None yet.
 |----------|------|--------|-------------|
 | *(none)* | | | |
 
+## Quick Tasks Completed
+
+| Date | ID | Description | Result |
+|------|----|-------------|--------|
+| 2026-11-20 | 261120-l2b | Corrigir falso positivo de auth detector no Gemini Web | complete ✓ |
+
 ## Session Continuity
 
 Last session: 2026-11-20

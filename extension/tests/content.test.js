@@ -4,7 +4,7 @@ import { setupDOMEnvironment, MockMutationObserver } from "../tests/mocks/dom.js
 import { createChromeMock } from "../tests/mocks/chrome.js";
 import { setState, getState } from "../background/state.js";
 import { handleRuntimeMessage } from "../background/background.js";
-import { runContentAutomation } from "../content/content.js";
+import { runContentAutomation } from "../content/orchestrator.js";
 
 describe("content.js: Orquestração integrada do Content Script", () => {
   let chromeMock;

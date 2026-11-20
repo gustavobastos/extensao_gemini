@@ -23,5 +23,14 @@
       "js": ["content/content.js"],
       "run_at": "document_idle"
     }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "content/*.js",
+        "content/vendor/*.js"
+      ],
+      "matches": ["https://gemini.google.com/*"]
+    }
   ]
 }

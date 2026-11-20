@@ -78,6 +78,29 @@ test("Bridge API: fetchNextTask retorna dados da tarefa em caso de status 200", 
   assert.deepEqual(task, mockTask);
 });
 
+test("Bridge API: fetchNextTask desempacota resposta envelopada { tarefa: { id: ... } }", async () => {
+  const mockTask = { id: "task-real-fastapi", prompt: "Análise profunda", status: "em_progresso" };
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({ tarefa: mockTask })
+  });
+
+  const task = await fetchNextTask();
+  assert.deepEqual(task, mockTask);
+});
+
+test("Bridge API: fetchNextTask retorna null quando backend retorna { tarefa: null }", async () => {
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({ tarefa: null })
+  });
+
+  const task = await fetchNextTask();
+  assert.equal(task, null);
+});
+
 test("Bridge API: fetchNextTask retorna null em caso de status 204 (sem tarefas)", async () => {
   globalThis.fetch = async () => {
     return {

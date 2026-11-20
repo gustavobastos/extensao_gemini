@@ -8,7 +8,7 @@ import { setupDOMEnvironment, MockMutationObserver } from "./mocks/dom.js";
 import { createChromeMock } from "./mocks/chrome.js";
 import { setState, getState } from "../background/state.js";
 import { handleRuntimeMessage } from "../background/background.js";
-import { runContentAutomation } from "../content/content.js";
+import { runContentAutomation } from "../content/orchestrator.js";
 
 describe("Content Delivery & SW Integration: Ciclo Completo de Entrega", () => {
   let chromeMock;
