@@ -3,8 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Dashboard Web & Gerenciamento de Fila
 status: planning
-last_updated: "2026-11-20T18:55:00.000Z"
-last_activity: 2026-11-20 -- Milestone v1.1 roadmap created
+stopped_at: Phase 6 context gathered
+last_updated: "2026-11-20T19:10:55.072Z"
+last_activity: 2026-11-20 — Milestone v1.1 roadmap created
 progress:
   total_phases: 6
   completed_phases: 5
@@ -94,6 +95,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-20
-Stopped at: Milestone v1.1 initialization and roadmap complete
-Resume file: None
+Last session: 2026-11-20T19:10:55.065Z
+Stopped at: Phase 6 context gathered
+Resume file: .planning/phases/06-dashboard-web-visualiza-o-de-execu-es-e-gerenciamento-de-fil/06-CONTEXT.md
