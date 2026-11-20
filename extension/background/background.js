@@ -72,6 +72,32 @@ export async function handleTabRemoved(closedTabId) {
 }
 
 /**
+ * Trata atualizações de navegação em abas via chrome.tabs.onUpdated.
+ * Intercepta redirecionamentos para accounts.google.com na aba da tarefa ativa (REL-02).
+ * @param {number} tabId ID da aba atualizada
+ * @param {object} changeInfo Alterações de status/URL da aba
+ * @param {object} tab Objeto com estado completo da aba
+ */
+export async function handleTabUpdated(tabId, changeInfo, tab) {
+  const state = await getState();
+  if (!state.activeTaskId || state.activeTabId !== tabId) {
+    return;
+  }
+
+  const targetUrl = changeInfo?.url || tab?.url || "";
+  if (targetUrl.includes("accounts.google.com")) {
+    console.warn(`[Bridge SW] Redirecionamento para login do Google detectado na aba ${tabId} da tarefa ${state.activeTaskId}!`);
+    await reportTaskFailure(
+      state.activeTaskId,
+      "AUTH_REQUIRED",
+      "Redirecionamento para tela de login do Google detectado"
+    );
+    await closeGeminiTab(tabId);
+    await clearActiveTaskState();
+  }
+}
+
+/**
  * Registra o alarme de polling quando a extensão é instalada ou atualizada.
  */
 export async function initExtension() {
@@ -111,6 +137,9 @@ export async function handleRuntimeMessage(message, sender) {
           "AUTH_REQUIRED",
           "Usuário não autenticado no Gemini Web"
         );
+        if (state.activeTabId) {
+          await closeGeminiTab(state.activeTabId);
+        }
         await clearActiveTaskState();
       }
       return { received: true };
@@ -191,5 +220,11 @@ if (typeof chrome !== "undefined" && chrome.alarms?.onAlarm) {
 if (typeof chrome !== "undefined" && chrome.tabs?.onRemoved) {
   chrome.tabs.onRemoved.addListener((closedTabId) => {
     handleTabRemoved(closedTabId).catch((err) => console.error("[Bridge SW] Erro no listener de aba removida:", err));
+  });
+}
+
+if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    handleTabUpdated(tabId, changeInfo, tab).catch((err) => console.error("[Bridge SW] Erro no listener de aba atualizada:", err));
   });
 }

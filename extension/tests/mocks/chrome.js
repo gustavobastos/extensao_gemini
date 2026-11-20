@@ -45,6 +45,7 @@ export function createChromeMock() {
       tabs.clear();
       this.alarms.onAlarm.clear();
       this.tabs.onRemoved.clear();
+      this.tabs.onUpdated.clear();
       this.runtime.onInstalled.clear();
       this.runtime.onMessage.clear();
       this.runtime.lastError = null;
@@ -181,6 +182,7 @@ export function createChromeMock() {
 
     tabs: {
       onRemoved: new EventMock(),
+      onUpdated: new EventMock(),
 
       create(options, callback) {
         const id = ++nextTabId;
