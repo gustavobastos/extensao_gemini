@@ -15,9 +15,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Chrome Extension Infrastructure
 
-- [ ] **EXT-01**: Manifesto Manifest V3 configurado com permissões mínimas necessárias (`alarms`, `tabs`, `storage`, e hosts `localhost:5000` e `gemini.google.com`).
-- [ ] **EXT-02**: Service Worker (`background.js`) que acorda via `chrome.alarms` (polling a cada 30s) e busca tarefas pendentes no backend local.
-- [ ] **EXT-03**: Gerenciamento de abas no Service Worker: abrir `https://gemini.google.com/app` em background ao receber tarefa e fechar a aba após confirmação de entrega do relatório.
+- [x] **EXT-01**: Manifesto Manifest V3 configurado com permissões mínimas necessárias (`alarms`, `tabs`, `storage`, e hosts `localhost:5000` e `gemini.google.com`).
+- [x] **EXT-02**: Service Worker (`background.js`) que acorda via `chrome.alarms` (polling a cada 30s) e busca tarefas pendentes no backend local.
+- [x] **EXT-03**: Gerenciamento de abas no Service Worker: abrir `https://gemini.google.com/app` em background ao receber tarefa e fechar a aba após confirmação de entrega do relatório.
 
 ### Gemini DOM Automation & Plan Approval
 
@@ -67,9 +67,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | API-01 | Phase 1 | Pending |
 | API-02 | Phase 1 | Pending |
 | API-03 | Phase 1 | Pending |
-| EXT-01 | Phase 2 | Pending |
-| EXT-02 | Phase 2 | Pending |
-| EXT-03 | Phase 2 | Pending |
+| EXT-01 | Phase 2 | Complete |
+| EXT-02 | Phase 2 | Complete |
+| EXT-03 | Phase 2 | Complete |
 | DOM-01 | Phase 3 | Pending |
 | DOM-02 | Phase 3 | Pending |
 | DOM-03 | Phase 3 | Pending |

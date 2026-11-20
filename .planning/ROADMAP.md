@@ -12,7 +12,7 @@ Este roadmap estrutura a construção de uma ponte 100% autônoma entre uma fila
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
 - [ ] **Phase 1: Backend Local & Fila de Tarefas (FastAPI + SQLite)** - Servidor REST com banco SQLite, gerenciamento de status de tarefas e endpoints de integração.
-- [ ] **Phase 2: Fundação da Extensão Chrome MV3 & Conexão Localhost** - Extensão Manifest V3 com Service Worker, polling via chrome.alarms e controle de abas.
+- [x] **Phase 2: Fundação da Extensão Chrome MV3 & Conexão Localhost** - Extensão Manifest V3 com Service Worker, polling via chrome.alarms e controle de abas. (completed 2026-11-20)
 - [ ] **Phase 3: Automação DOM no Gemini Web & Aprovação de Plano** - Content script para checar sessão, ativar Deep Research, enviar prompt e auto-aprovar o plano.
 - [ ] **Phase 4: Monitoramento Contínuo, Extração de Markdown & Entrega** - Acompanhamento assíncrono de pesquisas longas, conversão Turndown, extração de fontes e entrega ao backend.
 - [ ] **Phase 5: Resiliência, Tratamento de Falhas & Validação End-to-End** - Mitigação de deslogamento, timeouts, reconexão e teste completo de ponta a ponta.
@@ -61,11 +61,11 @@ Plans:
 
 **Wave 1**
 
-- [ ] 02-01: Criação da estrutura da extensão MV3, manifesto com permissões adequadas e Service Worker base.
+- [x] 02-01: Criação da estrutura da extensão MV3, manifesto com permissões adequadas e Service Worker base.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 02-02: Implementação do alarme de polling periódico e mecanismo de abertura/fechamento de abas.
+- [x] 02-02: Implementação do alarme de polling periódico e mecanismo de abertura/fechamento de abas.
 
 ### Phase 3: Automação DOM no Gemini Web & Aprovação de Plano
 
@@ -133,7 +133,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Backend Local & Fila de Tarefas (FastAPI + SQLite) | 0/2 | Not started | - |
-| 2. Fundação da Extensão Chrome MV3 & Conexão Localhost | 0/2 | Not started | - |
+| 2. Fundação da Extensão Chrome MV3 & Conexão Localhost | 2/2 | Complete    | 2026-11-20 |
 | 3. Automação DOM no Gemini Web & Aprovação de Plano | 0/2 | Not started | - |
 | 4. Monitoramento Contínuo, Extração de Markdown & Entrega | 0/2 | Not started | - |
 | 5. Resiliência, Tratamento de Falhas & Validação End-to-End | 0/1 | Not started | - |
