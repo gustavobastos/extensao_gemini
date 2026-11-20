@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini Web Deep Research Bridge",
+  "version": "1.0.0",
+  "description": "Ponte autônoma entre backend local e Gemini Web Deep Research",
+  "permissions": [
+    "alarms",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://localhost:5000/*",
+    "http://127.0.0.1:5000/*",
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "service_worker": "background/background.js",
+    "type": "module"
+  }
+}
