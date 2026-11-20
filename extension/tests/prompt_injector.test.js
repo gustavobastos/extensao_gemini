@@ -4,6 +4,7 @@ import { setupDOMEnvironment } from "../tests/mocks/dom.js";
 import {
   findInputElement,
   findSendButton,
+  isButtonReady,
   injectAndSubmitPrompt
 } from "../content/promptInjector.js";
 
@@ -94,6 +95,34 @@ describe("promptInjector: Injeção sintética de prompt e submissão", () => {
     assert.equal(result.submitted, true);
     assert.equal(result.method, "enter");
     assert.equal(enterPressed, true);
+  });
+
+  it("isButtonReady reconhece aria-disabled e classes de desabilitação", () => {
+    const { document } = setupDOMEnvironment();
+    const btn = document.createElement("button");
+    assert.equal(isButtonReady(btn), true);
+
+    btn.setAttribute("aria-disabled", "true");
+    assert.equal(isButtonReady(btn), false);
+
+    btn.removeAttribute("aria-disabled");
+    btn.setAttribute("disabled", "true");
+    assert.equal(isButtonReady(btn), false);
+
+    btn.removeAttribute("disabled");
+    btn.classList.add("disabled");
+    assert.equal(isButtonReady(btn), false);
+  });
+
+  it("findSendButton localiza botão por mattooltip ou varredura semântica", () => {
+    const { document } = setupDOMEnvironment();
+    const btn = document.createElement("div");
+    btn.setAttribute("role", "button");
+    btn.setAttribute("mattooltip", "Enviar");
+    document.body.appendChild(btn);
+
+    const found = findSendButton(document);
+    assert.equal(found, btn);
   });
 
   it("injectAndSubmitPrompt lança erro se não encontrar elemento de entrada", async () => {
