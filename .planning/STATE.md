@@ -4,8 +4,8 @@ milestone: v1.1
 milestone_name: Dashboard Web & Gerenciamento de Fila
 status: complete
 stopped_at: Phase 6 completed
-last_updated: "2026-11-20T19:37:30.000Z"
-last_activity: 2026-11-20 -- Phase 6 executed and verified
+last_updated: "2026-11-20T23:28:30.000Z"
+last_activity: 2026-11-20 -- Bug de captura e conversão Turndown resolvido e verificado
 progress:
   total_phases: 6
   completed_phases: 6
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-11-20)
 Phase: 06 — Dashboard Web, Visualização de Execuções e Gerenciamento de Fila
 Plan: Complete (2/2 plans executed)
 Status: Phase complete
-Last activity: 2026-11-20 -- Phase 6 executed and verified
+Last activity: 2026-11-20 -- Bug de captura e conversão Turndown resolvido e verificado
 
 Progress: [██████████] 100%
 
@@ -48,35 +48,15 @@ Progress: [██████████] 100%
 | 2. Fundação da Extensão Chrome MV3 & Conexão Localhost | 2/2 | - | - |
 | 3. Automação DOM no Gemini Web & Aprovação de Plano | 2/2 | - | - |
 | 4. Monitoramento Contínuo, Extração de Markdown & Entrega | 2/2 | - | - |
-| 5. Resiliência, Tratamento de Falhas & Validação End-to-End | 1/1 | - | - |
+| 5. Resiliência de Longa Duração & Recuperação de Falhas | 1/1 | - | - |
 | 6. Dashboard Web, Visualização de Execuções e Gerenciamento de Fila | 2/2 | - | - |
 
-**Recent Trend:**
+## Decisions
 
-- Last 5 plans: complete
-- Trend: Stable
+- [2026-11-20] Usar Turndown compatível com Browser DOM com iteração via Array.from(childNodes) e fallback seguro de textContent/innerText para garantir que nenhum relatório seja perdido.
+- [2026-11-20] Priorizar seleção do último bloco de resposta (.markdown.markdown-main-panel, message-content) para contornar múltiplos turnos no chat.
 
-*Updated after each plan completion*
-
-## Accumulated Context
-
-### Decisions
-
-Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting current work:
-
-- [Init]: Arquitetura baseada em Extensão Chrome MV3 + Servidor FastAPI local
-- [Init]: Modelo Vertical MVP adotado para entregar fatias operacionais rapidamente
-- [Init]: Aprovação 100% autônoma do plano de pesquisa no DOM
-- [v1.1]: Dashboard Web servido diretamente pelo FastAPI sem ferramentas adicionais de build de frontend
-- [v1.1]: Escopo completo de interface e gerenciamento de fila consolidado na Phase 6 a pedido do usuário
-- [v1.1]: Interface Master-Detail responsiva em Tailwind CSS + marked.js com diálogo de confirmação visual para exclusão
-
-### Pending Todos
-
-None. All milestone v1.1 plans and requirements satisfied.
-
-### Blockers/Concerns
+## Blockers
 
 None.
 
@@ -97,9 +77,10 @@ None.
 | 2026-11-20 | 261120-lr3 | Remover selecao de ferramentas e desacelerar clique de envio | complete ✓ |
 | 2026-11-20 | 261120-lw5 | Corrigir clique no botao de envio do Gemini Web | complete ✓ |
 | 2026-11-20 | 261120-lz1 | Garantir clique e submissao infalivel do botao de envio | complete ✓ |
+| 2026-11-20 | 261120-m3k | Corrigir iteracao no turndown do DOM real e captura de relatorio | complete ✓ |
 
 ## Session Continuity
 
-Last session: 2026-11-20T19:37:30.000Z
-Stopped at: Phase 6 completed
-Resume file: .planning/phases/06-dashboard-web-visualiza-o-de-execu-es-e-gerenciamento-de-fil/06-02-SUMMARY.md
+Last session: 2026-11-20T23:28:30.000Z
+Stopped at: Phase 6 completed + E2E operacional verificado
+Resume file: .planning/debug/captura-resultado-pesquisa.md
