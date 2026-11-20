@@ -18,8 +18,8 @@ Este roadmap estrutura a construção de uma ponte 100% autônoma entre uma fila
 - [x] **Phase 4: Monitoramento Contínuo, Extração de Markdown & Entrega** - Acompanhamento assíncrono de pesquisas longas, conversão Turndown, extração de fontes e entrega ao backend. (completed 2026-11-20)
 - [x] **Phase 5: Resiliência, Tratamento de Falhas & Validação End-to-End** - Mitigação de deslogamento, timeouts, reconexão e teste completo de ponta a ponta. (completed 2026-11-20)
 
-### Milestone v1.1 (In Progress)
-- [ ] **Phase 6: Dashboard Web, Visualização de Execuções e Gerenciamento de Fila** - Interface gráfica web servida pelo FastAPI com listagem em tempo real de tarefas, renderizador de relatório/fontes em Markdown, detalhes de erros e remoção de tarefas da fila.
+### Milestone v1.1 (Completed)
+- [x] **Phase 6: Dashboard Web, Visualização de Execuções e Gerenciamento de Fila** - Interface gráfica web servida pelo FastAPI com listagem em tempo real de tarefas, renderizador de relatório/fontes em Markdown, detalhes de erros e remoção de tarefas da fila. (completed 2026-11-20)
 
 ---
 
@@ -68,4 +68,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Automação DOM no Gemini Web & Aprovação de Plano | 2/2 | Complete | 2026-11-20 |
 | 4. Monitoramento Contínuo, Extração de Markdown & Entrega | 2/2 | Complete | 2026-11-20 |
 | 5. Resiliência, Tratamento de Falhas & Validação End-to-End | 1/1 | Complete | 2026-11-20 |
-| 6. Dashboard Web, Visualização de Execuções e Gerenciamento de Fila | 0/1 | Not started | - |
+| 6. Dashboard Web, Visualização de Execuções e Gerenciamento de Fila | 2/2 | Complete | 2026-11-20 |

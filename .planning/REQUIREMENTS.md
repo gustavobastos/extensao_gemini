@@ -41,20 +41,20 @@
 
 ### Dashboard & Status Visualizer
 
-- [ ] **DASH-01**: Usuário pode acessar a interface gráfica Dashboard web diretamente pelo navegador em `http://localhost:5000/` servida pelo FastAPI.
-- [ ] **DASH-02**: Usuário pode visualizar a lista de tarefas da fila com ID, prompt, timestamp e status atual (`pendente`, `em_progresso`, `concluida`, `falha`).
-- [ ] **DASH-03**: Interface atualiza automaticamente o status das tarefas e execuções em tempo real via polling periódico.
+- [x] **DASH-01**: Usuário pode acessar a interface gráfica Dashboard web diretamente pelo navegador em `http://localhost:5000/` servida pelo FastAPI. *(Phase 6)*
+- [x] **DASH-02**: Usuário pode visualizar a lista de tarefas da fila com ID, prompt, timestamp e status atual (`pendente`, `em_progresso`, `concluida`, `falha`). *(Phase 6)*
+- [x] **DASH-03**: Interface atualiza automaticamente o status das tarefas e execuções em tempo real via polling periódico. *(Phase 6)*
 
 ### Execution Details & Return Viewer
 
-- [ ] **DETAIL-01**: Usuário pode selecionar/clicar em uma tarefa para abrir a visualização detalhada da execução.
-- [ ] **DETAIL-02**: Usuário pode visualizar o relatório final formatado com renderização visual de Markdown, metadados de execução e fontes/links citados navegáveis.
-- [ ] **DETAIL-03**: Usuário pode visualizar mensagem explicativa de erro e logs de falha/timeout para tarefas que não concluíram com sucesso.
+- [x] **DETAIL-01**: Usuário pode selecionar/clicar em uma tarefa para abrir a visualização detalhada da execução. *(Phase 6)*
+- [x] **DETAIL-02**: Usuário pode visualizar o relatório final formatado com renderização visual de Markdown, metadados de execução e fontes/links citados navegáveis. *(Phase 6)*
+- [x] **DETAIL-03**: Usuário pode visualizar mensagem explicativa de erro e logs de falha/timeout para tarefas que não concluíram com sucesso. *(Phase 6)*
 
 ### Queue Management & Task Removal
 
-- [ ] **QUEUE-01**: Usuário pode remover/cancelar tarefas da fila diretamente através de botão de ação na interface com confirmação visual.
-- [ ] **QUEUE-02**: Endpoint REST `DELETE /tarefas/{id}` no backend FastAPI com remoção persistida e segura no banco SQLite.
+- [x] **QUEUE-01**: Usuário pode remover/cancelar tarefas da fila diretamente através de botão de ação na interface com confirmação visual. *(Phase 6)*
+- [x] **QUEUE-02**: Endpoint REST `DELETE /tarefas/{id}` no backend FastAPI com remoção persistida e segura no banco SQLite. *(Phase 6)*
 
 ---
 
@@ -96,16 +96,16 @@
 | DOM-07 | Phase 4 | Complete |
 | REL-01 | Phase 5 | Complete |
 | REL-02 | Phase 5 | Complete |
-| DASH-01 | Phase 6 | Pending |
-| DASH-02 | Phase 6 | Pending |
-| DASH-03 | Phase 6 | Pending |
-| DETAIL-01 | Phase 6 | Pending |
-| DETAIL-02 | Phase 6 | Pending |
-| DETAIL-03 | Phase 6 | Pending |
-| QUEUE-01 | Phase 6 | Pending |
-| QUEUE-02 | Phase 6 | Pending |
+| DASH-01 | Phase 6 | Complete |
+| DASH-02 | Phase 6 | Complete |
+| DASH-03 | Phase 6 | Complete |
+| DETAIL-01 | Phase 6 | Complete |
+| DETAIL-02 | Phase 6 | Complete |
+| DETAIL-03 | Phase 6 | Complete |
+| QUEUE-01 | Phase 6 | Complete |
+| QUEUE-02 | Phase 6 | Complete |
 
 **Coverage:**
 - v1.0 requirements: 15 (15 complete)
-- v1.1 requirements: 8 (8 mapped to Phase 6)
+- v1.1 requirements: 8 (8 complete)
 - Total coverage: 100% ✓
