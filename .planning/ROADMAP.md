@@ -11,9 +11,9 @@ Este roadmap estrutura a construção de uma ponte 100% autônoma entre uma fila
 - Integer phases (1, 2, 3): Planned milestone work
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
-- [ ] **Phase 1: Backend Local & Fila de Tarefas (FastAPI + SQLite)** - Servidor REST com banco SQLite, gerenciamento de status de tarefas e endpoints de integração.
+- [x] **Phase 1: Backend Local & Fila de Tarefas (FastAPI + SQLite)** - Servidor REST com banco SQLite, gerenciamento de status de tarefas e endpoints de integração. (completed 2026-11-20)
 - [x] **Phase 2: Fundação da Extensão Chrome MV3 & Conexão Localhost** - Extensão Manifest V3 com Service Worker, polling via chrome.alarms e controle de abas. (completed 2026-11-20)
-- [ ] **Phase 3: Automação DOM no Gemini Web & Aprovação de Plano** - Content script para checar sessão, ativar Deep Research, enviar prompt e auto-aprovar o plano.
+- [x] **Phase 3: Automação DOM no Gemini Web & Aprovação de Plano** - Content script para checar sessão, ativar Deep Research, enviar prompt e auto-aprovar o plano. (completed 2026-11-20)
 - [ ] **Phase 4: Monitoramento Contínuo, Extração de Markdown & Entrega** - Acompanhamento assíncrono de pesquisas longas, conversão Turndown, extração de fontes e entrega ao backend.
 - [ ] **Phase 5: Resiliência, Tratamento de Falhas & Validação End-to-End** - Mitigação de deslogamento, timeouts, reconexão e teste completo de ponta a ponta.
 
@@ -86,11 +86,11 @@ Plans:
 
 **Wave 1**
 
-- [ ] 03-01: Injeção de content script, verificação de sessão e seleção resiliente da ferramenta Deep Research.
+- [x] 03-01: Injeção de content script, verificação de sessão e seleção resiliente da ferramenta Deep Research.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 03-02: Injeção sintética do prompt, submissão e observador com clique automático no plano de pesquisa.
+- [x] 03-02: Injeção sintética do prompt, submissão e observador com clique automático no plano de pesquisa.
 
 ### Phase 4: Monitoramento Contínuo, Extração de Markdown & Entrega
 
