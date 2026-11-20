@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 import uuid
 
-from backend.app.database import get_db
+import aiosqlite
+
+from backend.app.database import configure_connection, get_db
 
 
 def _now_iso_utc() -> str:
@@ -72,3 +74,97 @@ async def obter_tarefa_por_id(db_path: str, task_id: str) -> Optional[Dict[str, 
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"],
             }
+
+
+async def obter_proxima_tarefa(db_path: str) -> Optional[Dict[str, Any]]:
+    """Busca a tarefa pendente mais antiga e atualiza seu status para 'em_progresso' atomicamente."""
+    now = _now_iso_utc()
+    async with aiosqlite.connect(db_path) as db:
+        db.row_factory = aiosqlite.Row
+        await configure_connection(db)
+        await db.execute("BEGIN IMMEDIATE;")
+
+        async with db.execute(
+            """
+            SELECT id, prompt, status, markdown_relatorio, fontes, erro, created_at, updated_at
+            FROM tarefas
+            WHERE status = 'pendente'
+            ORDER BY created_at ASC
+            LIMIT 1
+            """
+        ) as cursor:
+            row = await cursor.fetchone()
+            if not row:
+                await db.rollback()
+                return None
+
+            task_id = row["id"]
+            prompt = row["prompt"]
+            created_at = row["created_at"]
+
+        await db.execute(
+            """
+            UPDATE tarefas
+            SET status = 'em_progresso', updated_at = ?
+            WHERE id = ?
+            """,
+            (now, task_id),
+        )
+        await db.commit()
+
+        return {
+            "id": task_id,
+            "prompt": prompt,
+            "status": "em_progresso",
+            "markdown_relatorio": None,
+            "fontes": None,
+            "erro": None,
+            "created_at": created_at,
+            "updated_at": now,
+        }
+
+
+async def concluir_tarefa(
+    db_path: str,
+    task_id: str,
+    markdown_relatorio: str,
+    fontes: Optional[List[Dict[str, Any]]] = None,
+) -> bool:
+    """Atualiza a tarefa para 'concluida' salvando relatório e fontes."""
+    now = _now_iso_utc()
+    fontes_json = json.dumps(fontes or [])
+
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            """
+            UPDATE tarefas
+            SET status = 'concluida', markdown_relatorio = ?, fontes = ?, erro = NULL, updated_at = ?
+            WHERE id = ?
+            """,
+            (markdown_relatorio, fontes_json, now, task_id),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
+
+async def falhar_tarefa(
+    db_path: str,
+    task_id: str,
+    erro_msg: str,
+    codigo_erro: str = "UNKNOWN_ERROR",
+) -> bool:
+    """Atualiza a tarefa para 'falha' registrando o erro."""
+    now = _now_iso_utc()
+    erro_formatado = f"[{codigo_erro}] {erro_msg}" if codigo_erro else erro_msg
+
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            """
+            UPDATE tarefas
+            SET status = 'falha', erro = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (erro_formatado, now, task_id),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
