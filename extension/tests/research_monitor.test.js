@@ -129,3 +129,45 @@ test("researchMonitor: timeout defensivo quando a geração nunca termina", asyn
     }
   );
 });
+
+test("researchMonitor: isGenerationActive ignora botões de Stop ou spinners ocultos (display: none)", () => {
+  const { document } = setupDOMEnvironment();
+  const container = document.body;
+
+  const stopBtn = document.createElement("button");
+  stopBtn.setAttribute("aria-label", "Stop response");
+  stopBtn.setAttribute("style", "display: none");
+  container.appendChild(stopBtn);
+
+  const spinner = document.createElement("div");
+  spinner.classList.add("loading");
+  spinner.setAttribute("style", "display: none");
+  container.appendChild(spinner);
+
+  assert.equal(isGenerationActive(container), false);
+});
+
+test("researchMonitor: conclusão imediata via hasResponseCompleted quando ações de resposta aparecem", async () => {
+  const { document } = setupDOMEnvironment();
+  const container = document.body;
+
+  const modelTurn = document.createElement("model-response");
+  const msgContent = document.createElement("message-content");
+  msgContent.textContent = "Relatório completo e detalhado com informações da pesquisa...";
+  modelTurn.appendChild(msgContent);
+
+  const copyBtn = document.createElement("button");
+  copyBtn.setAttribute("aria-label", "Copiar resposta");
+  copyBtn.textContent = "Copiar";
+  modelTurn.appendChild(copyBtn);
+
+  container.appendChild(modelTurn);
+
+  const result = await watchResearchCompletion(container, {
+    debounceMs: 1000,
+    checkIntervalMs: 20,
+    timeoutMs: 2000
+  });
+
+  assert.equal(result.completed, true);
+});

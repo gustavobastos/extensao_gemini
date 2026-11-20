@@ -649,17 +649,152 @@
     ".error-message",
     '[data-test-id*="error"]'
   ];
+  var RESPONSE_ACTION_SELECTORS = [
+    'button[aria-label*="Copiar" i]',
+    'button[aria-label*="Copy" i]',
+    'button[aria-label*="Compartilhar" i]',
+    'button[aria-label*="Share" i]',
+    'button[aria-label*="Gostei" i]',
+    'button[aria-label*="Good response" i]',
+    'button[aria-label*="N\xE3o gostei" i]',
+    'button[aria-label*="Bad response" i]',
+    ".response-actions",
+    ".message-actions",
+    '[data-test-id*="copy"]'
+  ];
+  var READY_SEND_BUTTON_SELECTORS = [
+    'button[aria-label*="Enviar" i]',
+    'button[aria-label*="Send" i]',
+    'gem-icon-button[aria-label*="Enviar" i]',
+    'gem-icon-button[aria-label*="Send" i]',
+    ".send-button button",
+    "button.send-button"
+  ];
+  function isElementVisible(el) {
+    if (!el) return false;
+    if (el.disabled || el.hasAttribute?.("disabled")) return false;
+    if (el.getAttribute?.("aria-disabled") === "true") return false;
+    if (el.hidden || el.getAttribute?.("aria-hidden") === "true") return false;
+    if (el.classList) {
+      if (el.classList.contains("hidden") || el.classList.contains("display-none") || el.classList.contains("invisible")) {
+        return false;
+      }
+    }
+    if (typeof window !== "undefined") {
+      if (typeof el.checkVisibility === "function") {
+        try {
+          if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+            return false;
+          }
+        } catch {
+        }
+      }
+      if (window.getComputedStyle) {
+        try {
+          const style = window.getComputedStyle(el);
+          if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
+            return false;
+          }
+        } catch {
+        }
+      }
+      if (el.offsetParent === null) {
+        if (window.getComputedStyle) {
+          try {
+            const style = window.getComputedStyle(el);
+            if (style.position !== "fixed") {
+              return false;
+            }
+          } catch {
+            return false;
+          }
+        } else {
+          return false;
+        }
+      }
+    }
+    const inlineStyle = el.getAttribute?.("style") || "";
+    if (inlineStyle.includes("display: none") || inlineStyle.includes("display:none") || inlineStyle.includes("visibility: hidden") || inlineStyle.includes("opacity: 0")) {
+      return false;
+    }
+    return true;
+  }
   function isGenerationActive(container) {
-    if (!container || !container.querySelector) return false;
+    if (!container || !container.querySelectorAll) return false;
     for (const sel of STOP_BUTTON_SELECTORS) {
-      const btn = container.querySelector(sel);
-      if (btn && !btn.disabled) return true;
+      const btns = container.querySelectorAll(sel);
+      for (const btn of btns) {
+        if (isElementVisible(btn)) {
+          return true;
+        }
+      }
     }
     for (const sel of GENERATING_SELECTORS) {
-      const indicator = container.querySelector(sel);
-      if (indicator) return true;
+      const indicators = container.querySelectorAll(sel);
+      for (const indicator of indicators) {
+        if (isElementVisible(indicator)) {
+          return true;
+        }
+      }
     }
     return false;
+  }
+  function hasResponseCompleted(container) {
+    if (!container || !container.querySelectorAll) return false;
+    for (const sel of RESPONSE_ACTION_SELECTORS) {
+      const actions = container.querySelectorAll(sel);
+      for (const act of actions) {
+        if (isElementVisible(act)) {
+          return true;
+        }
+      }
+    }
+    for (const sel of READY_SEND_BUTTON_SELECTORS) {
+      const btns = container.querySelectorAll(sel);
+      for (const btn of btns) {
+        if (isElementVisible(btn) && !btn.disabled) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function getLatestModelResponseText(container) {
+    if (!container || !container.querySelectorAll) return "";
+    const turnCandidates = [
+      "model-response",
+      "[data-test-id*='model-response']",
+      ".conversation-container model-response",
+      "div[data-message-author='model']",
+      ".model-turn"
+    ];
+    for (const sel of turnCandidates) {
+      const turns = container.querySelectorAll(sel);
+      if (turns && turns.length > 0) {
+        for (let i = turns.length - 1; i >= 0; i--) {
+          const turn = turns[i];
+          const inner = turn.querySelector?.("message-content, .markdown, .model-response-text, .response-content");
+          const text = (inner?.innerText || inner?.textContent || turn?.innerText || turn?.textContent || "").trim();
+          if (text.length > 0) {
+            return text;
+          }
+        }
+      }
+    }
+    const contentCandidates = container.querySelectorAll("message-content, .markdown, .model-response-text, .response-content");
+    if (contentCandidates && contentCandidates.length > 0) {
+      for (let i = contentCandidates.length - 1; i >= 0; i--) {
+        const el = contentCandidates[i];
+        if (el.closest && el.closest("user-query, .user-query, [data-message-author='user']")) {
+          continue;
+        }
+        const text = (el.innerText || el.textContent || "").trim();
+        if (text.length > 0) {
+          return text;
+        }
+      }
+    }
+    return "";
   }
   function detectErrorInDOM(container) {
     if (!container || !container.querySelector) return null;
@@ -709,8 +844,18 @@
           return reject(new Error(`RESEARCH_FAILED: ${errorText}`));
         }
         const active = isGenerationActive(container);
+        const ready = hasResponseCompleted(container);
+        const currentText = getLatestModelResponseText(container);
+        const currentLength = currentText.length;
         const now = Date.now();
         const timeSinceLastMutation = now - lastMutationTime;
+        if (currentLength > 0 && currentLength === lastContentLength) {
+          stableContentCount++;
+        } else {
+          stableContentCount = 0;
+        }
+        lastContentLength = currentLength;
+        const requiredChecks = Math.max(2, Math.ceil(debounceMs / checkIntervalMs));
         if (!active && timeSinceLastMutation >= debounceMs) {
           cleanup();
           return resolve({
@@ -718,22 +863,20 @@
             elapsedMs: now - startTime
           });
         }
-        const currentContentEl = container.querySelector ? container.querySelector("message-content, .markdown, .model-response-text, model-response") : null;
-        const currentLength = (currentContentEl?.innerText || currentContentEl?.textContent || "").trim().length;
-        if (!active && currentLength > 0 && currentLength === lastContentLength) {
-          stableContentCount++;
-          const requiredChecks = Math.max(2, Math.ceil(debounceMs / checkIntervalMs));
-          if (stableContentCount >= requiredChecks) {
-            cleanup();
-            return resolve({
-              completed: true,
-              elapsedMs: now - startTime
-            });
-          }
-        } else {
-          stableContentCount = 0;
+        if (!active && currentLength > 0 && stableContentCount >= requiredChecks) {
+          cleanup();
+          return resolve({
+            completed: true,
+            elapsedMs: now - startTime
+          });
         }
-        lastContentLength = currentLength;
+        if (ready && !active && currentLength > 0 && stableContentCount >= 2) {
+          cleanup();
+          return resolve({
+            completed: true,
+            elapsedMs: now - startTime
+          });
+        }
       };
       const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : globalThis.MutationObserver;
       if (MutationObserverClass) {
@@ -1120,6 +1263,33 @@ ${this._renderTable(node)}
   }
   function findReportContainer(rootElement = typeof document !== "undefined" ? document : null) {
     if (!rootElement) return null;
+    const turnSelectors = [
+      "model-response",
+      "[data-test-id*='model-response']",
+      ".conversation-container model-response",
+      "div[data-message-author='model']",
+      ".model-turn"
+    ];
+    for (const sel of turnSelectors) {
+      try {
+        if (typeof rootElement.querySelectorAll === "function") {
+          const turns = rootElement.querySelectorAll(sel);
+          if (turns && turns.length > 0) {
+            for (let i = turns.length - 1; i >= 0; i--) {
+              const turn = turns[i];
+              const inner = turn.querySelector?.("message-content, .markdown.markdown-main-panel, .markdown, .model-response-text, .response-content");
+              if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
+                return inner;
+              }
+              if ((turn.innerText || turn.textContent || "").trim().length > 0) {
+                return turn;
+              }
+            }
+          }
+        }
+      } catch {
+      }
+    }
     const innerSelectors = [
       ".markdown.markdown-main-panel",
       "div.markdown",
@@ -1137,34 +1307,12 @@ ${this._renderTable(node)}
           if (matches && matches.length > 0) {
             for (let i = matches.length - 1; i >= 0; i--) {
               const el = matches[i];
+              if (el.closest && el.closest("user-query, .user-query, [data-message-author='user']")) {
+                continue;
+              }
               const text = (el.innerText || el.textContent || "").trim();
               if (text.length > 0) {
                 return el;
-              }
-            }
-          }
-        }
-      } catch {
-      }
-    }
-    const turnSelectors = [
-      "model-response",
-      "[data-test-id*='model-response']",
-      ".conversation-container model-response"
-    ];
-    for (const sel of turnSelectors) {
-      try {
-        if (typeof rootElement.querySelectorAll === "function") {
-          const turns = rootElement.querySelectorAll(sel);
-          if (turns && turns.length > 0) {
-            for (let i = turns.length - 1; i >= 0; i--) {
-              const turn = turns[i];
-              const inner = turn.querySelector?.(".markdown, message-content, .model-response-text, .response-content");
-              if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
-                return inner;
-              }
-              if ((turn.innerText || turn.textContent || "").trim().length > 0) {
-                return turn;
               }
             }
           }
@@ -1228,7 +1376,15 @@ ${this._renderTable(node)}
       return null;
     }
     try {
-      const parsed = new URL(trimmed);
+      let parsed = new URL(trimmed);
+      if ((parsed.hostname === "google.com" || parsed.hostname.endsWith(".google.com")) && parsed.pathname === "/url") {
+        const targetParam = parsed.searchParams.get("q") || parsed.searchParams.get("url");
+        if (targetParam && (targetParam.startsWith("http://") || targetParam.startsWith("https://"))) {
+          parsed = new URL(targetParam);
+        } else {
+          return null;
+        }
+      }
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         return null;
       }

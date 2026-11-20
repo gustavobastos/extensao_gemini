@@ -27,7 +27,21 @@ function parseAndValidateUrl(rawUrl) {
   }
 
   try {
-    const parsed = new URL(trimmed);
+    let parsed = new URL(trimmed);
+
+    // Se for URL de redirecionamento do Google (ex: https://www.google.com/url?q=https://...)
+    if (
+      (parsed.hostname === "google.com" || parsed.hostname.endsWith(".google.com")) &&
+      parsed.pathname === "/url"
+    ) {
+      const targetParam = parsed.searchParams.get("q") || parsed.searchParams.get("url");
+      if (targetParam && (targetParam.startsWith("http://") || targetParam.startsWith("https://"))) {
+        parsed = new URL(targetParam);
+      } else {
+        return null;
+      }
+    }
+
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return null;
     }

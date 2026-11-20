@@ -102,3 +102,19 @@ test("sourceExtractor: trata elemento nulo ou vazio graciosamente", () => {
   assert.deepEqual(extractSources(null), []);
   assert.deepEqual(extractSources(undefined), []);
 });
+
+test("sourceExtractor: desenvelopa URLs de redirecionamento do Google para a fonte real", () => {
+  const { document } = setupDOMEnvironment();
+  const report = document.createElement("div");
+
+  const a = document.createElement("a");
+  a.setAttribute("href", "https://www.google.com/url?q=https://infomoney.com.br/carteira-novembro-2026&sa=D&source=editors");
+  a.textContent = "InfoMoney Carteira";
+  report.appendChild(a);
+
+  const sources = extractSources(report);
+
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].url, "https://infomoney.com.br/carteira-novembro-2026");
+  assert.equal(sources[0].titulo, "InfoMoney Carteira");
+});

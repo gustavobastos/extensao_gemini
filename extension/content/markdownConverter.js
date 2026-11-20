@@ -65,43 +65,13 @@ function sanitizeElement(element) {
 export function findReportContainer(rootElement = typeof document !== "undefined" ? document : null) {
   if (!rootElement) return null;
 
-  // 1. Seletores diretos para o bloco de Markdown ou conteúdo textual da resposta do modelo
-  const innerSelectors = [
-    ".markdown.markdown-main-panel",
-    "div.markdown",
-    "message-content .markdown",
-    "message-content",
-    ".model-response-text",
-    ".response-content",
-    ".response-container-content",
-    ".response-container"
-  ];
-
-  // Procura todos os candidatos e pega o último que contenha texto não-vazio
-  for (const sel of innerSelectors) {
-    try {
-      if (typeof rootElement.querySelectorAll === "function") {
-        const matches = rootElement.querySelectorAll(sel);
-        if (matches && matches.length > 0) {
-          for (let i = matches.length - 1; i >= 0; i--) {
-            const el = matches[i];
-            const text = (el.innerText || el.textContent || "").trim();
-            if (text.length > 0) {
-              return el;
-            }
-          }
-        }
-      }
-    } catch {
-      // Seletor não compatível, tenta o próximo
-    }
-  }
-
-  // 2. Busca pelo container do último turno do modelo (model-response)
+  // 1. Prioridade máxima: localizar o último turno de resposta do modelo (model-response)
   const turnSelectors = [
     "model-response",
     "[data-test-id*='model-response']",
-    ".conversation-container model-response"
+    ".conversation-container model-response",
+    "div[data-message-author='model']",
+    ".model-turn"
   ];
 
   for (const sel of turnSelectors) {
@@ -111,7 +81,7 @@ export function findReportContainer(rootElement = typeof document !== "undefined
         if (turns && turns.length > 0) {
           for (let i = turns.length - 1; i >= 0; i--) {
             const turn = turns[i];
-            const inner = turn.querySelector?.(".markdown, message-content, .model-response-text, .response-content");
+            const inner = turn.querySelector?.("message-content, .markdown.markdown-main-panel, .markdown, .model-response-text, .response-content");
             if (inner && (inner.innerText || inner.textContent || "").trim().length > 0) {
               return inner;
             }
@@ -123,6 +93,41 @@ export function findReportContainer(rootElement = typeof document !== "undefined
       }
     } catch {
       // Ignora erro de seletor
+    }
+  }
+
+  // 2. Seletores diretos para o bloco de Markdown ou conteúdo textual da resposta do modelo fora de user-query
+  const innerSelectors = [
+    ".markdown.markdown-main-panel",
+    "div.markdown",
+    "message-content .markdown",
+    "message-content",
+    ".model-response-text",
+    ".response-content",
+    ".response-container-content",
+    ".response-container"
+  ];
+
+  // Procura todos os candidatos e pega o último que contenha texto não-vazio e não seja de usuário
+  for (const sel of innerSelectors) {
+    try {
+      if (typeof rootElement.querySelectorAll === "function") {
+        const matches = rootElement.querySelectorAll(sel);
+        if (matches && matches.length > 0) {
+          for (let i = matches.length - 1; i >= 0; i--) {
+            const el = matches[i];
+            if (el.closest && el.closest("user-query, .user-query, [data-message-author='user']")) {
+              continue;
+            }
+            const text = (el.innerText || el.textContent || "").trim();
+            if (text.length > 0) {
+              return el;
+            }
+          }
+        }
+      }
+    } catch {
+      // Seletor não compatível, tenta o próximo
     }
   }
 

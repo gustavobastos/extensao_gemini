@@ -30,25 +30,210 @@ const ERROR_SELECTORS = [
   "[data-test-id*=\"error\"]"
 ];
 
+const RESPONSE_ACTION_SELECTORS = [
+  "button[aria-label*=\"Copiar\" i]",
+  "button[aria-label*=\"Copy\" i]",
+  "button[aria-label*=\"Compartilhar\" i]",
+  "button[aria-label*=\"Share\" i]",
+  "button[aria-label*=\"Gostei\" i]",
+  "button[aria-label*=\"Good response\" i]",
+  "button[aria-label*=\"Não gostei\" i]",
+  "button[aria-label*=\"Bad response\" i]",
+  ".response-actions",
+  ".message-actions",
+  "[data-test-id*=\"copy\"]"
+];
+
+const READY_SEND_BUTTON_SELECTORS = [
+  "button[aria-label*=\"Enviar\" i]",
+  "button[aria-label*=\"Send\" i]",
+  "gem-icon-button[aria-label*=\"Enviar\" i]",
+  "gem-icon-button[aria-label*=\"Send\" i]",
+  ".send-button button",
+  "button.send-button"
+];
+
+/**
+ * Checa se um elemento do DOM está efetivamente visível na página.
+ * @param {HTMLElement|object} el Elemento a verificar
+ * @returns {boolean}
+ */
+export function isElementVisible(el) {
+  if (!el) return false;
+  if (el.disabled || el.hasAttribute?.("disabled")) return false;
+  if (el.getAttribute?.("aria-disabled") === "true") return false;
+  if (el.hidden || el.getAttribute?.("aria-hidden") === "true") return false;
+
+  // Checagem de classes comuns de ocultação
+  if (el.classList) {
+    if (el.classList.contains("hidden") || el.classList.contains("display-none") || el.classList.contains("invisible")) {
+      return false;
+    }
+  }
+
+  // Checagem em navegadores reais
+  if (typeof window !== "undefined") {
+    if (typeof el.checkVisibility === "function") {
+      try {
+        if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+          return false;
+        }
+      } catch {
+        // Fallback defensivo
+      }
+    }
+
+    if (window.getComputedStyle) {
+      try {
+        const style = window.getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
+          return false;
+        }
+      } catch {
+        // Ignora erro de getComputedStyle
+      }
+    }
+
+    if (el.offsetParent === null) {
+      if (window.getComputedStyle) {
+        try {
+          const style = window.getComputedStyle(el);
+          if (style.position !== "fixed") {
+            return false;
+          }
+        } catch {
+          return false;
+        }
+      } else {
+        return false;
+      }
+    }
+  }
+
+  // Fallback para ambientes de mock/testes
+  const inlineStyle = el.getAttribute?.("style") || "";
+  if (
+    inlineStyle.includes("display: none") ||
+    inlineStyle.includes("display:none") ||
+    inlineStyle.includes("visibility: hidden") ||
+    inlineStyle.includes("opacity: 0")
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 /**
  * Verifica se há elementos que indiquem geração ativa de resposta no contêiner.
+ * Só considera botões ou indicadores que estejam de fato visíveis.
  * @param {object} container Elemento raiz de busca
  * @returns {boolean}
  */
 export function isGenerationActive(container) {
-  if (!container || !container.querySelector) return false;
+  if (!container || !container.querySelectorAll) return false;
 
+  // 1. Checa botões de Stop/Parar visíveis
   for (const sel of STOP_BUTTON_SELECTORS) {
-    const btn = container.querySelector(sel);
-    if (btn && !btn.disabled) return true;
+    const btns = container.querySelectorAll(sel);
+    for (const btn of btns) {
+      if (isElementVisible(btn)) {
+        return true;
+      }
+    }
   }
 
+  // 2. Checa indicadores de carregamento visíveis
   for (const sel of GENERATING_SELECTORS) {
-    const indicator = container.querySelector(sel);
-    if (indicator) return true;
+    const indicators = container.querySelectorAll(sel);
+    for (const indicator of indicators) {
+      if (isElementVisible(indicator)) {
+        return true;
+      }
+    }
   }
 
   return false;
+}
+
+/**
+ * Verifica se a interface já apresenta indicadores positivos de conclusão de resposta.
+ * @param {object} container Elemento raiz de busca
+ * @returns {boolean}
+ */
+export function hasResponseCompleted(container) {
+  if (!container || !container.querySelectorAll) return false;
+
+  // 1. Botões de ação do turno de resposta visíveis
+  for (const sel of RESPONSE_ACTION_SELECTORS) {
+    const actions = container.querySelectorAll(sel);
+    for (const act of actions) {
+      if (isElementVisible(act)) {
+        return true;
+      }
+    }
+  }
+
+  // 2. Botão de envio reabilitado e visível
+  for (const sel of READY_SEND_BUTTON_SELECTORS) {
+    const btns = container.querySelectorAll(sel);
+    for (const btn of btns) {
+      if (isElementVisible(btn) && !btn.disabled) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Localiza o texto do turno de resposta mais recente do modelo.
+ * @param {object} container Elemento raiz
+ * @returns {string} Texto da resposta mais recente
+ */
+export function getLatestModelResponseText(container) {
+  if (!container || !container.querySelectorAll) return "";
+
+  // Procura turnos do modelo em ordem reversa
+  const turnCandidates = [
+    "model-response",
+    "[data-test-id*='model-response']",
+    ".conversation-container model-response",
+    "div[data-message-author='model']",
+    ".model-turn"
+  ];
+
+  for (const sel of turnCandidates) {
+    const turns = container.querySelectorAll(sel);
+    if (turns && turns.length > 0) {
+      for (let i = turns.length - 1; i >= 0; i--) {
+        const turn = turns[i];
+        const inner = turn.querySelector?.("message-content, .markdown, .model-response-text, .response-content");
+        const text = (inner?.innerText || inner?.textContent || turn?.innerText || turn?.textContent || "").trim();
+        if (text.length > 0) {
+          return text;
+        }
+      }
+    }
+  }
+
+  // Fallback: busca direta por message-content / markdown fora de user-query
+  const contentCandidates = container.querySelectorAll("message-content, .markdown, .model-response-text, .response-content");
+  if (contentCandidates && contentCandidates.length > 0) {
+    for (let i = contentCandidates.length - 1; i >= 0; i--) {
+      const el = contentCandidates[i];
+      if (el.closest && el.closest("user-query, .user-query, [data-message-author='user']")) {
+        continue;
+      }
+      const text = (el.innerText || el.textContent || "").trim();
+      if (text.length > 0) {
+        return text;
+      }
+    }
+  }
+
+  return "";
 }
 
 /**
@@ -128,12 +313,25 @@ export function watchResearchCompletion(container, options = {}) {
         return reject(new Error(`RESEARCH_FAILED: ${errorText}`));
       }
 
-      // 2. Checa se ainda há geração ativa
+      // 2. Checa estado de geração ativa e botões de finalização
       const active = isGenerationActive(container);
+      const ready = hasResponseCompleted(container);
+      const currentText = getLatestModelResponseText(container);
+      const currentLength = currentText.length;
       const now = Date.now();
       const timeSinceLastMutation = now - lastMutationTime;
 
-      // Se a geração não está ativa e decorreu o tempo de debounce de mutação
+      // Acompanha estabilidade do conteúdo do modelo
+      if (currentLength > 0 && currentLength === lastContentLength) {
+        stableContentCount++;
+      } else {
+        stableContentCount = 0;
+      }
+      lastContentLength = currentLength;
+
+      const requiredChecks = Math.max(2, Math.ceil(debounceMs / checkIntervalMs));
+
+      // Critério A: Geração não ativa + debounce de mutações
       if (!active && timeSinceLastMutation >= debounceMs) {
         cleanup();
         return resolve({
@@ -142,28 +340,23 @@ export function watchResearchCompletion(container, options = {}) {
         });
       }
 
-      // 3. Checa conteúdo atual da resposta mais recente
-      const currentContentEl = container.querySelector
-        ? container.querySelector("message-content, .markdown, .model-response-text, model-response")
-        : null;
-      const currentLength = (currentContentEl?.innerText || currentContentEl?.textContent || "").trim().length;
-
-      // Acompanha estabilidade de tamanho de texto para o caso de MutationObserver ser inundado por ruído fora da resposta
-      if (!active && currentLength > 0 && currentLength === lastContentLength) {
-        stableContentCount++;
-        const requiredChecks = Math.max(2, Math.ceil(debounceMs / checkIntervalMs));
-        if (stableContentCount >= requiredChecks) {
-          cleanup();
-          return resolve({
-            completed: true,
-            elapsedMs: now - startTime
-          });
-        }
-      } else {
-        stableContentCount = 0;
+      // Critério B: Geração não ativa + conteúdo estável por vários ciclos
+      if (!active && currentLength > 0 && stableContentCount >= requiredChecks) {
+        cleanup();
+        return resolve({
+          completed: true,
+          elapsedMs: now - startTime
+        });
       }
 
-      lastContentLength = currentLength;
+      // Critério C: Ações de resposta / botão Enviar presentes + sem Stop visível + conteúdo com tamanho mínimo
+      if (ready && !active && currentLength > 0 && stableContentCount >= 2) {
+        cleanup();
+        return resolve({
+          completed: true,
+          elapsedMs: now - startTime
+        });
+      }
     };
 
     // Observer para capturar mutações e atualizar o timestamp da última mutação
