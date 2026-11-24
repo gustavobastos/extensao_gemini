@@ -214,38 +214,97 @@ export async function injectAndSubmitPrompt(
   }
 
   // 3. Dispara beforeinput
+  const DataTransferClass = win?.DataTransfer || (typeof DataTransfer !== "undefined" ? DataTransfer : null);
+  const ClipboardEventClass = win?.ClipboardEvent || (typeof ClipboardEvent !== "undefined" ? ClipboardEvent : null);
+
   try {
+    const dt = DataTransferClass ? new DataTransferClass() : null;
+    if (dt && typeof dt.setData === "function") {
+      dt.setData("text/plain", promptText);
+    }
     const beforeInputEv = new InputEventClass("beforeinput", {
       bubbles: true,
       cancelable: true,
       composed: true,
-      inputType: "insertText",
+      inputType: promptText.includes("\n") ? "insertFromPaste" : "insertText",
+      ...(dt ? { dataTransfer: dt } : {}),
       data: promptText
     });
     inputEl.dispatchEvent(beforeInputEv);
   } catch {}
 
   // 4. Limpa e insere texto preservando undo-stack e eventos reativos
-  let execSuccess = false;
-  try {
-    if (typeof doc.execCommand === "function") {
+  // Tentativa 4.1: Simulação nativa de evento paste (ClipboardEvent) - suportado nativamente pelo Quill/Gemini Web
+  if (ClipboardEventClass && DataTransferClass) {
+    try {
+      if (typeof doc.execCommand === "function") {
+        doc.execCommand("selectAll", false, null);
+        doc.execCommand("delete", false, null);
+      }
+      const dt = new DataTransferClass();
+      dt.setData("text/plain", promptText);
+      const pasteEv = new ClipboardEventClass("paste", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clipboardData: dt
+      });
+      inputEl.dispatchEvent(pasteEv);
+    } catch {}
+  }
+
+  // Tentativa 4.2: Se execCommand disponível e paste não preencheu totalmente
+  const normalizeStr = (s) => (s || "").replace(/\r\n/g, "\n").replace(/\s+/g, " ").trim();
+  const getElText = () => normalizeStr(
+    "value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")
+      ? inputEl.value
+      : inputEl.textContent
+  );
+  const expectedContent = normalizeStr(promptText);
+
+  if (getElText() !== expectedContent && typeof doc.execCommand === "function") {
+    try {
       doc.execCommand("selectAll", false, null);
       doc.execCommand("delete", false, null);
-      execSuccess = doc.execCommand("insertText", false, promptText);
-    }
-  } catch {}
+      if (promptText.includes("\n")) {
+        const lines = promptText.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          if (i > 0) {
+            const brOk = doc.execCommand("insertLineBreak", false, null);
+            if (!brOk) {
+              doc.execCommand("insertParagraph", false, null);
+            }
+          }
+          if (lines[i].length > 0) {
+            doc.execCommand("insertText", false, lines[i]);
+          }
+        }
+      } else {
+        doc.execCommand("insertText", false, promptText);
+      }
+    } catch {}
+  }
 
-  // Fallback se execCommand não foi executado, falhou ou não preencheu o elemento
-  if (!execSuccess || !inputEl.textContent?.trim()) {
-    if ("value" in inputEl) {
+  // Tentativa 4.3: Fallback estruturado no DOM com <p> e <br>
+  if (getElText() !== expectedContent) {
+    if ("value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")) {
       inputEl.value = promptText;
     } else {
-      let p = inputEl.querySelector("p");
-      if (!p) {
-        p = doc.createElement("p");
+      if ("innerHTML" in inputEl) {
+        inputEl.innerHTML = "";
+      } else {
+        inputEl.textContent = "";
+      }
+      const lines = promptText.split(/\r?\n/);
+      for (const line of lines) {
+        const p = doc.createElement("p");
+        if (line.trim().length === 0) {
+          p.appendChild(doc.createElement("br"));
+        } else {
+          p.textContent = line;
+        }
         inputEl.appendChild(p);
       }
-      p.textContent = promptText;
     }
   }
 
@@ -257,7 +316,7 @@ export async function injectAndSubmitPrompt(
         bubbles: true,
         cancelable: true,
         composed: true,
-        inputType: "insertText",
+        inputType: promptText.includes("\n") ? "insertFromPaste" : "insertText",
         data: promptText
       }));
     } catch {
