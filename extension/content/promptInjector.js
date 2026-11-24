@@ -267,16 +267,25 @@ export async function injectAndSubmitPrompt(
       doc.execCommand("selectAll", false, null);
       doc.execCommand("delete", false, null);
       if (promptText.includes("\n")) {
-        const lines = promptText.split(/\r?\n/);
-        for (let i = 0; i < lines.length; i++) {
-          if (i > 0) {
-            const brOk = doc.execCommand("insertLineBreak", false, null);
-            if (!brOk) {
-              doc.execCommand("insertParagraph", false, null);
+        const htmlParagraphs = promptText
+          .split(/\r?\n/)
+          .map((line) => `<p>${line.length > 0 ? line : '<br>'}</p>`)
+          .join("");
+        const htmlOk = doc.execCommand("insertHTML", false, htmlParagraphs);
+        if (!htmlOk || getElText() !== expectedContent) {
+          doc.execCommand("selectAll", false, null);
+          doc.execCommand("delete", false, null);
+          const lines = promptText.split(/\r?\n/);
+          for (let i = 0; i < lines.length; i++) {
+            if (i > 0) {
+              const brOk = doc.execCommand("insertLineBreak", false, null);
+              if (!brOk) {
+                doc.execCommand("insertParagraph", false, null);
+              }
             }
-          }
-          if (lines[i].length > 0) {
-            doc.execCommand("insertText", false, lines[i]);
+            if (lines[i].length > 0) {
+              doc.execCommand("insertText", false, lines[i]);
+            }
           }
         }
       } else {
