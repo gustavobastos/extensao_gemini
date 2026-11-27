@@ -139,7 +139,7 @@ async def concluir_tarefa(
             """
             UPDATE tarefas
             SET status = 'concluida', markdown_relatorio = ?, fontes = ?, erro = NULL, updated_at = ?
-            WHERE id = ?
+            WHERE id = ? AND status != 'concluida'
             """,
             (markdown_relatorio, fontes_json, now, task_id),
         )
@@ -225,4 +225,19 @@ async def deletar_tarefa(db_path: str, task_id: str) -> bool:
         )
         await db.commit()
         return cursor.rowcount > 0
+
+
+async def limpar_tarefas(db_path: str, status: Optional[str] = None) -> int:
+    """Exclui tarefas do banco SQLite atomicamente, opcionalmente filtrando por status."""
+    async with get_db(db_path) as db:
+        if status and status != "todas":
+            cursor = await db.execute(
+                "DELETE FROM tarefas WHERE status = ?",
+                (status,),
+            )
+        else:
+            cursor = await db.execute("DELETE FROM tarefas")
+        await db.commit()
+        return cursor.rowcount
+
 

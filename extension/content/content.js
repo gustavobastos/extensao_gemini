@@ -509,32 +509,6 @@
           target.click();
         }
       }
-      const targetInput = typeof doc.activeElement !== "undefined" && doc.activeElement ? doc.activeElement : inputEl;
-      if (typeof targetInput.focus === "function") {
-        targetInput.focus();
-      }
-      const enterOpts = {
-        key: "Enter",
-        code: "Enter",
-        keyCode: 13,
-        which: 13,
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        view: win
-      };
-      try {
-        targetInput.dispatchEvent(new KeyboardEventClass("keydown", enterOpts));
-      } catch {
-      }
-      try {
-        targetInput.dispatchEvent(new KeyboardEventClass("keypress", enterOpts));
-      } catch {
-      }
-      try {
-        targetInput.dispatchEvent(new KeyboardEventClass("keyup", enterOpts));
-      } catch {
-      }
       return { submitted: true, method: "button" };
     }
     console.warn("[Bridge CS] Nenhum bot\xE3o de envio encontrado no DOM. Disparando tecla Enter como fallback...");

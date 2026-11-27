@@ -254,12 +254,21 @@ export async function injectAndSubmitPrompt(
   }
 
   // Tentativa 4.2: Se execCommand disponível e paste não preencheu totalmente
-  const normalizeStr = (s) => (s || "").replace(/\r\n/g, "\n").replace(/\s+/g, " ").trim();
-  const getElText = () => normalizeStr(
-    "value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")
-      ? inputEl.value
-      : inputEl.textContent
-  );
+  const normalizeStr = (s) => (s || "").replace(/\r\n/g, " ").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+  const getElText = () => {
+    if ("value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")) {
+      return normalizeStr(inputEl.value);
+    }
+    if (typeof inputEl.innerText === "string" && inputEl.innerText.trim().length > 0) {
+      return normalizeStr(inputEl.innerText);
+    }
+    const paragraphs = inputEl.querySelectorAll ? inputEl.querySelectorAll("p, div, li") : [];
+    if (paragraphs && paragraphs.length > 0) {
+      const texts = Array.from(paragraphs).map((p) => p.textContent || "");
+      return normalizeStr(texts.join(" "));
+    }
+    return normalizeStr(inputEl.textContent);
+  };
   const expectedContent = normalizeStr(promptText);
 
   if (getElText() !== expectedContent && typeof doc.execCommand === "function") {
@@ -272,15 +281,33 @@ export async function injectAndSubmitPrompt(
           .map((line) => `<p>${line.length > 0 ? line : '<br>'}</p>`)
           .join("");
         const htmlOk = doc.execCommand("insertHTML", false, htmlParagraphs);
-        if (!htmlOk || getElText() !== expectedContent) {
+        const currentText = getElText();
+        const isContentSufficient = currentText === expectedContent || 
+          (expectedContent.length > 0 && currentText.length >= expectedContent.length * 0.85);
+
+        if (!htmlOk || !isContentSufficient) {
           doc.execCommand("selectAll", false, null);
           doc.execCommand("delete", false, null);
           const lines = promptText.split(/\r?\n/);
           for (let i = 0; i < lines.length; i++) {
             if (i > 0) {
-              const brOk = doc.execCommand("insertLineBreak", false, null);
-              if (!brOk) {
-                doc.execCommand("insertParagraph", false, null);
+              // No Quill/Gemini Web, Shift+Enter cria quebra de linha preservando o cursor
+              try {
+                inputEl.dispatchEvent(new KeyboardEventClass("keydown", {
+                  key: "Enter",
+                  code: "Enter",
+                  keyCode: 13,
+                  which: 13,
+                  shiftKey: true,
+                  bubbles: true,
+                  cancelable: true,
+                  composed: true,
+                  view: win
+                }));
+              } catch {}
+              const pOk = doc.execCommand("insertParagraph", false, null);
+              if (!pOk) {
+                doc.execCommand("insertLineBreak", false, null);
               }
             }
             if (lines[i].length > 0) {
@@ -440,25 +467,6 @@ export async function injectAndSubmitPrompt(
         target.click();
       }
     }
-
-    // Disparo complementar de Enter no elemento de entrada ativo para máxima garantia
-    const targetInput = (typeof doc.activeElement !== "undefined" && doc.activeElement) ? doc.activeElement : inputEl;
-    if (typeof targetInput.focus === "function") {
-      targetInput.focus();
-    }
-    const enterOpts = {
-      key: "Enter",
-      code: "Enter",
-      keyCode: 13,
-      which: 13,
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      view: win
-    };
-    try { targetInput.dispatchEvent(new KeyboardEventClass("keydown", enterOpts)); } catch {}
-    try { targetInput.dispatchEvent(new KeyboardEventClass("keypress", enterOpts)); } catch {}
-    try { targetInput.dispatchEvent(new KeyboardEventClass("keyup", enterOpts)); } catch {}
 
     return { submitted: true, method: "button" };
   }

@@ -10,7 +10,7 @@ globalThis.chrome = chromeMock;
 const originalFetch = globalThis.fetch;
 
 // Importação dinâmica para garantir que globalThis.chrome já esteja definido
-const { handlePollTick, handleTabRemoved, initExtension } = await import("../background/background.js");
+const { handlePollTick, handleTabRemoved, handleRuntimeMessage, initExtension } = await import("../background/background.js");
 
 beforeEach(() => {
   chromeMock._reset();
@@ -170,4 +170,60 @@ test("Service Worker: handleTabRemoved ignora fechamento intencional via closeGe
   await handleTabRemoved(tab.id);
 
   assert.equal(failureCalled, false, "Não deve reportar falha em fechamento intencional");
+});
+
+test("Service Worker: GET_ACTIVE_TASK bloqueia aba não autorizada e entrega tarefa apenas uma vez", async () => {
+  await setState({
+    activeTaskId: "task-once-123",
+    activePrompt: "Pesquisa única",
+    activeTabId: 200,
+    status: "TAB_OPENED"
+  });
+
+  // 1. Outra aba do Gemini não deve receber a tarefa
+  const unauthorizedRes = await handleRuntimeMessage(
+    { type: "GET_ACTIVE_TASK" },
+    { tab: { id: 999 } }
+  );
+  assert.equal(unauthorizedRes.activeTaskId, null);
+  assert.equal(unauthorizedRes.activePrompt, null);
+
+  // 2. Aba autorizada recebe a tarefa na primeira chamada e muda status para INJECTING_PROMPT
+  const authorizedRes = await handleRuntimeMessage(
+    { type: "GET_ACTIVE_TASK" },
+    { tab: { id: 200 } }
+  );
+  assert.equal(authorizedRes.activeTaskId, "task-once-123");
+  assert.equal(authorizedRes.activePrompt, "Pesquisa única");
+  assert.equal(authorizedRes.status, "INJECTING_PROMPT");
+
+  // 3. Reload da mesma aba (segunda chamada) não deve receber a tarefa novamente
+  const secondRes = await handleRuntimeMessage(
+    { type: "GET_ACTIVE_TASK" },
+    { tab: { id: 200 } }
+  );
+  assert.equal(secondRes.activeTaskId, null);
+  assert.equal(secondRes.activePrompt, null);
+});
+
+test("Service Worker: handlePollTick ignora chamadas concorrentes enquanto polling está em andamento", async () => {
+  let fetchCount = 0;
+  let resolveFetch;
+  globalThis.fetch = () => {
+    fetchCount++;
+    return new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+  };
+
+  const firstTick = handlePollTick();
+  const secondTick = handlePollTick();
+
+  await secondTick;
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCount, 1, "Segunda chamada concorrente não deve disparar novo fetchNextTask");
+
+  resolveFetch({ status: 204, ok: true });
+  await firstTick;
+  assert.equal(fetchCount, 1);
 });

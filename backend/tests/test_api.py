@@ -143,6 +143,17 @@ async def test_concluir_tarefa_sucesso(client: httpx.AsyncClient):
     assert data["fontes"][1]["url"] == "https://quantum.ibm.com/docs"
     assert data["erro"] is None
 
+    # Segunda tentativa de concluir a mesma tarefa não deve sobrescrever nem ter sucesso
+    dup_resp = await client.post("/concluir-tarefa", json={
+        "id": task_id,
+        "markdown_relatorio": "Relatório sobrescrito",
+        "fontes": [],
+    })
+    assert dup_resp.status_code == 404
+
+    get_after_dup = await client.get(f"/tarefas/{task_id}")
+    assert get_after_dup.json()["markdown_relatorio"] == concluir_payload["markdown_relatorio"]
+
 
 @pytest.mark.asyncio
 async def test_concluir_tarefa_inexistente(client: httpx.AsyncClient):
