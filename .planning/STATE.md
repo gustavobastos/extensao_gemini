@@ -78,6 +78,8 @@ None.
 | 2026-11-20 | 261120-lw5 | Corrigir clique no botao de envio do Gemini Web | complete ✓ |
 | 2026-11-20 | 261120-lz1 | Garantir clique e submissao infalivel do botao de envio | complete ✓ |
 | 2026-11-20 | 261120-m3k | Corrigir iteracao no turndown do DOM real e captura de relatorio | complete ✓ |
+| 2026-11-24 | 261124-m5x | Adicionar botao Limpar fila (remover todas) baseado no filtro | complete ✓ |
+| 2026-11-26 | 261126-wao | Evitar execucao duplicada da mesma tarefa na extensao e backend | complete ✓ |
 
 ## Session Continuity
 
