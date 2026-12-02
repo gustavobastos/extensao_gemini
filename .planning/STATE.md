@@ -80,6 +80,7 @@ None.
 | 2026-11-20 | 261120-m3k | Corrigir iteracao no turndown do DOM real e captura de relatorio | complete ✓ |
 | 2026-11-24 | 261124-m5x | Adicionar botao Limpar fila (remover todas) baseado no filtro | complete ✓ |
 | 2026-11-26 | 261126-wao | Evitar execucao duplicada da mesma tarefa na extensao e backend | complete ✓ |
+| 2026-12-02 | 261201-vo0 | Detectar limite atingido na pagina de busca e retornar erro familia 500 | complete ✓ |
 
 ## Session Continuity
 
