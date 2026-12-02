@@ -103,4 +103,24 @@ describe("planApprover: Observador e aprovação autônoma do plano", () => {
     assert.equal(result.directResponse, true);
     assert.equal(result.buttonText, "DIRECT_GENERATION");
   });
+
+  it("rejeita com 503_LIMIT_REACHED quando a página exibe mensagem de limite atingido", async () => {
+    const { document } = setupDOMEnvironment();
+    const promise = watchAndApprovePlan(document.body, 500, { allowDirectResponse: true });
+
+    await new Promise((r) => setTimeout(r, 10));
+    const alertEl = document.createElement("div");
+    alertEl.setAttribute("role", "alert");
+    alertEl.textContent = "Limite atingido para pesquisas hoje.";
+    document.body.appendChild(alertEl);
+    MockMutationObserver.triggerAll([{ type: "childList", addedNodes: [alertEl] }]);
+
+    await assert.rejects(
+      async () => promise,
+      {
+        name: "Error",
+        message: /^503_LIMIT_REACHED:/
+      }
+    );
+  });
 });

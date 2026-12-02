@@ -30,6 +30,36 @@ const ERROR_SELECTORS = [
   "[data-test-id*=\"error\"]"
 ];
 
+export const LIMIT_REACHED_ERROR_CODE = "503_LIMIT_REACHED";
+
+const LIMIT_REACHED_PATTERNS = [
+  /limite\s+(?:de\s+[\w\s]{0,25})?(?:foi\s+)?atingido/i,
+  /atingiu\s+(?:o|seu)\s+limite/i,
+  /limit\s+(?:has\s+been\s+)?reached/i,
+  /reached\s+(?:your|the)\s+(?:[\w\s]{0,25})?limit/i,
+  /usage\s+limit/i,
+  /quota\s+exceeded/i
+];
+
+const LIMIT_CONTAINER_SELECTORS = [
+  "[role=\"alert\"]",
+  "[role=\"dialog\"]",
+  "[role=\"status\"]",
+  ".error-message",
+  "[data-test-id*=\"error\"]",
+  "mat-snack-bar-container",
+  ".cdk-overlay-container",
+  ".snackbar",
+  ".banner",
+  "message-content",
+  ".markdown",
+  ".model-response-text",
+  ".response-content",
+  "model-response"
+];
+
+const USER_INPUT_SELECTOR = "user-query, .user-query, [data-message-author='user'], rich-textarea, textarea, input";
+
 const RESPONSE_ACTION_SELECTORS = [
   "button[aria-label*=\"Copiar\" i]",
   "button[aria-label*=\"Copy\" i]",
@@ -237,6 +267,94 @@ export function getLatestModelResponseText(container) {
 }
 
 /**
+ * Normaliza texto para comparação insensível a acentos e múltiplos espaços.
+ * @param {string} text
+ * @returns {string}
+ */
+function normalizeForLimitCheck(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Verifica se um texto indica que o limite de uso/pesquisa foi atingido.
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function matchesLimitReachedText(text) {
+  const normalized = normalizeForLimitCheck(text);
+  if (!normalized) return false;
+  return LIMIT_REACHED_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+function isUserInputNode(el) {
+  if (!el) return false;
+  if (typeof el.matches === "function" && el.matches(USER_INPUT_SELECTOR)) return true;
+  if (typeof el.closest === "function" && el.closest(USER_INPUT_SELECTOR)) return true;
+  return false;
+}
+
+function findLimitElementOutsideUserInput(node) {
+  if (!node || isUserInputNode(node)) return null;
+
+  const hasUserInputDescendant = typeof node.querySelector === "function" && Boolean(node.querySelector(USER_INPUT_SELECTOR));
+  if (!hasUserInputDescendant) {
+    const rawText = (node.innerText || node.textContent || "").trim();
+    return matchesLimitReachedText(rawText) ? node : null;
+  }
+
+  const children = node.children || [];
+  for (const child of children) {
+    const found = findLimitElementOutsideUserInput(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Verifica se há indicação de limite atingido na página de busca do Gemini.
+ * Ignora conteúdo digitado ou enviado pelo próprio usuário.
+ * @param {object} container Elemento raiz de busca (ex: document.body ou document)
+ * @returns {{ code: string, element: object, message: string }|null}
+ */
+export function detectLimitReachedInDOM(container) {
+  if (!container) return null;
+  const root = container.body || container;
+
+  if (typeof root.querySelectorAll === "function") {
+    for (const sel of LIMIT_CONTAINER_SELECTORS) {
+      const candidates = root.querySelectorAll(sel);
+      for (const el of candidates) {
+        if (isUserInputNode(el)) continue;
+        const rawText = (el.innerText || el.textContent || "").trim();
+        if (matchesLimitReachedText(rawText)) {
+          return {
+            code: LIMIT_REACHED_ERROR_CODE,
+            element: el,
+            message: rawText
+          };
+        }
+      }
+    }
+
+    const fallbackEl = findLimitElementOutsideUserInput(root);
+    if (fallbackEl) {
+      const rawText = (fallbackEl.innerText || fallbackEl.textContent || "").trim();
+      return {
+        code: LIMIT_REACHED_ERROR_CODE,
+        element: fallbackEl,
+        message: rawText
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
  * Verifica se há mensagens de erro explícitas na interface.
  * @param {object} container Elemento raiz de busca
  * @returns {object|null} Elemento de erro ou null
@@ -305,7 +423,14 @@ export function watchResearchCompletion(container, options = {}) {
     const checkState = () => {
       if (finished) return;
 
-      // 1. Checa por erro explícito na página
+      // 1. Checa por limite atingido na página
+      const limitInfo = detectLimitReachedInDOM(container);
+      if (limitInfo) {
+        cleanup();
+        return reject(new Error(`${LIMIT_REACHED_ERROR_CODE}: ${limitInfo.message}`));
+      }
+
+      // 2. Checa por erro explícito na página
       const errorEl = detectErrorInDOM(container);
       if (errorEl) {
         const errorText = errorEl.textContent?.trim() || "Erro desconhecido no DOM do Gemini";

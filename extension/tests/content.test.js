@@ -268,4 +268,50 @@ describe("content.js: Orquestração integrada do Content Script", () => {
     assert.equal(result.error, "DEEP_RESEARCH_UNAVAILABLE");
     assert.equal(reportedFailure?.error, "DEEP_RESEARCH_UNAVAILABLE");
   });
+
+  it("notifica TASK_FAILED com código 503_LIMIT_REACHED quando 'Limite atingido' aparece na página de busca", async () => {
+    const { document } = setupDOMEnvironment("https://gemini.google.com/app");
+
+    await setState({
+      activeTaskId: "task-limit-503",
+      activePrompt: "Pesquisa bloqueada por limite",
+      status: "TAB_OPENED"
+    });
+
+    let reportedFailure = null;
+    chromeMock.runtime.onMessage.addListener(async (msg) => {
+      if (msg.type === "TASK_FAILED") {
+        reportedFailure = msg;
+      }
+      return handleRuntimeMessage(msg);
+    });
+
+    // DOM autenticado, mas com banner de limite atingido na página
+    const rich = document.createElement("rich-textarea");
+    document.body.appendChild(rich);
+
+    const limitBanner = document.createElement("div");
+    limitBanner.setAttribute("role", "alert");
+    limitBanner.textContent = "Limite atingido. Você atingiu seu limite diário.";
+    document.body.appendChild(limitBanner);
+
+    await assert.rejects(
+      async () => {
+        await runContentAutomation({
+          doc: document,
+          currentUrl: "https://gemini.google.com/app",
+          chrome: chromeMock
+        });
+      },
+      {
+        name: "Error",
+        message: /^503_LIMIT_REACHED:/
+      }
+    );
+
+    assert.equal(reportedFailure?.type, "TASK_FAILED");
+    assert.equal(reportedFailure?.taskId, "task-limit-503");
+    assert.equal(reportedFailure?.error, "503_LIMIT_REACHED");
+    assert.match(reportedFailure?.message || "", /Limite atingido/i);
+  });
 });

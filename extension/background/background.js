@@ -279,6 +279,9 @@ export async function handleRuntimeMessage(message, sender) {
           message.error || "AUTOMATION_ERROR",
           message.message || "Falha na automação do DOM"
         );
+        if (message.error === "503_LIMIT_REACHED" && state.activeTabId) {
+          await closeGeminiTab(state.activeTabId);
+        }
         await clearActiveTaskState();
       }
       return { received: true };

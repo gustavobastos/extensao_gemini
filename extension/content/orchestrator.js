@@ -6,7 +6,7 @@ import { checkAuthentication } from "./authDetector.js";
 import { selectDeepResearch } from "./toolSelector.js";
 import { injectAndSubmitPrompt } from "./promptInjector.js";
 import { watchAndApprovePlan } from "./planApprover.js";
-import { watchResearchCompletion } from "./researchMonitor.js";
+import { watchResearchCompletion, detectLimitReachedInDOM, LIMIT_REACHED_ERROR_CODE } from "./researchMonitor.js";
 import { convertToMarkdown, findReportContainer } from "./markdownConverter.js";
 import { extractSources } from "./sourceExtractor.js";
 
@@ -75,6 +75,12 @@ export async function runContentAutomation(options = {}) {
 
     // Aguarda estabilização da sessão SPA e conexão dos serviços de busca do Google
     await waitForSessionReadiness(options.readinessDelayMs);
+
+    // Checagem preventiva de limite atingido já exibido na página
+    const preLimit = detectLimitReachedInDOM(doc.body || doc);
+    if (preLimit) {
+      throw new Error(`${LIMIT_REACHED_ERROR_CODE}: ${preLimit.message}`);
+    }
 
     // 3. Ativação de ferramentas (desativada por padrão a pedido do usuário; pesquisa direta no chat)
     if (options.enableToolSelection === true) {
@@ -198,12 +204,19 @@ export async function runContentAutomation(options = {}) {
     };
   } catch (err) {
     console.error(`[Bridge CS] Falha durante automação da tarefa ${task?.activeTaskId}:`, err);
+    const rawMsg = err?.message || "AUTOMATION_ERROR";
+    const isLimitError = rawMsg.startsWith(`${LIMIT_REACHED_ERROR_CODE}:`) || rawMsg === LIMIT_REACHED_ERROR_CODE;
+    const errorCode = isLimitError ? LIMIT_REACHED_ERROR_CODE : rawMsg;
+    const errorMessage = isLimitError
+      ? rawMsg.slice(LIMIT_REACHED_ERROR_CODE.length).replace(/^:\s*/, "") || "Limite atingido na página de busca"
+      : err?.message;
+
     if (chromeApi?.runtime?.sendMessage) {
       await chromeApi.runtime.sendMessage({
         type: "TASK_FAILED",
         taskId: task?.activeTaskId,
-        error: err.message || "AUTOMATION_ERROR",
-        message: err.message
+        error: errorCode,
+        message: errorMessage
       });
     }
     throw err;

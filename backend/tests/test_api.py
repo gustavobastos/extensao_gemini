@@ -205,3 +205,26 @@ async def test_falha_tarefa_inexistente(client: httpx.AsyncClient):
     response = await client.post("/falha-tarefa", json=payload)
     assert response.status_code == 404
     assert response.json()["detail"] == "Tarefa não encontrada"
+
+
+@pytest.mark.asyncio
+async def test_falha_tarefa_limite_atingido_familia_500(client: httpx.AsyncClient):
+    """Valida o registro de falha com código da família 500 para limite atingido."""
+    create_resp = await client.post("/tarefas", json={"prompt": "Pesquisa sujeita a limite"})
+    task_id = create_resp.json()["id"]
+    await client.get("/proxima-tarefa")
+
+    falha_payload = {
+        "id": task_id,
+        "erro": "Limite atingido na página de busca do Gemini",
+        "codigo": "503_LIMIT_REACHED",
+    }
+    falha_resp = await client.post("/falha-tarefa", json=falha_payload)
+    assert falha_resp.status_code == 200
+    assert falha_resp.json()["status"] == "sucesso"
+
+    get_resp = await client.get(f"/tarefas/{task_id}")
+    assert get_resp.status_code == 200
+    data = get_resp.json()
+    assert data["status"] == "falha"
+    assert "[503_LIMIT_REACHED] Limite atingido" in data["erro"]

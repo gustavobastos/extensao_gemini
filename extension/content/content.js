@@ -294,7 +294,6 @@
     }
     const DataTransferClass = win?.DataTransfer || (typeof DataTransfer !== "undefined" ? DataTransfer : null);
     const ClipboardEventClass = win?.ClipboardEvent || (typeof ClipboardEvent !== "undefined" ? ClipboardEvent : null);
-
     try {
       const dt = DataTransferClass ? new DataTransferClass() : null;
       if (dt && typeof dt.setData === "function") {
@@ -305,13 +304,12 @@
         cancelable: true,
         composed: true,
         inputType: promptText.includes("\n") ? "insertFromPaste" : "insertText",
-        ...(dt ? { dataTransfer: dt } : {}),
+        ...dt ? { dataTransfer: dt } : {},
         data: promptText
       });
       inputEl.dispatchEvent(beforeInputEv);
     } catch {
     }
-
     if (ClipboardEventClass && DataTransferClass) {
       try {
         if (typeof doc.execCommand === "function") {
@@ -327,36 +325,57 @@
           clipboardData: dt
         });
         inputEl.dispatchEvent(pasteEv);
-      } catch {}
+      } catch {
+      }
     }
-
-    const normalizeStr = (s) => (s || "").replace(/\r\n/g, "\n").replace(/\s+/g, " ").trim();
-    const getElText = () => normalizeStr(
-      "value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")
-        ? inputEl.value
-        : inputEl.textContent
-    );
+    const normalizeStr = (s) => (s || "").replace(/\r\n/g, " ").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+    const getElText = () => {
+      if ("value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")) {
+        return normalizeStr(inputEl.value);
+      }
+      if (typeof inputEl.innerText === "string" && inputEl.innerText.trim().length > 0) {
+        return normalizeStr(inputEl.innerText);
+      }
+      const paragraphs = inputEl.querySelectorAll ? inputEl.querySelectorAll("p, div, li") : [];
+      if (paragraphs && paragraphs.length > 0) {
+        const texts = Array.from(paragraphs).map((p) => p.textContent || "");
+        return normalizeStr(texts.join(" "));
+      }
+      return normalizeStr(inputEl.textContent);
+    };
     const expectedContent = normalizeStr(promptText);
-
     if (getElText() !== expectedContent && typeof doc.execCommand === "function") {
       try {
         doc.execCommand("selectAll", false, null);
         doc.execCommand("delete", false, null);
         if (promptText.includes("\n")) {
-          const htmlParagraphs = promptText
-            .split(/\r?\n/)
-            .map((line) => `<p>${line.length > 0 ? line : '<br>'}</p>`)
-            .join("");
+          const htmlParagraphs = promptText.split(/\r?\n/).map((line) => `<p>${line.length > 0 ? line : "<br>"}</p>`).join("");
           const htmlOk = doc.execCommand("insertHTML", false, htmlParagraphs);
-          if (!htmlOk || getElText() !== expectedContent) {
+          const currentText = getElText();
+          const isContentSufficient = currentText === expectedContent || expectedContent.length > 0 && currentText.length >= expectedContent.length * 0.85;
+          if (!htmlOk || !isContentSufficient) {
             doc.execCommand("selectAll", false, null);
             doc.execCommand("delete", false, null);
             const lines = promptText.split(/\r?\n/);
             for (let i = 0; i < lines.length; i++) {
               if (i > 0) {
-                const brOk = doc.execCommand("insertLineBreak", false, null);
-                if (!brOk) {
-                  doc.execCommand("insertParagraph", false, null);
+                try {
+                  inputEl.dispatchEvent(new KeyboardEventClass("keydown", {
+                    key: "Enter",
+                    code: "Enter",
+                    keyCode: 13,
+                    which: 13,
+                    shiftKey: true,
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    view: win
+                  }));
+                } catch {
+                }
+                const pOk = doc.execCommand("insertParagraph", false, null);
+                if (!pOk) {
+                  doc.execCommand("insertLineBreak", false, null);
                 }
               }
               if (lines[i].length > 0) {
@@ -367,9 +386,9 @@
         } else {
           doc.execCommand("insertText", false, promptText);
         }
-      } catch {}
+      } catch {
+      }
     }
-
     if (getElText() !== expectedContent) {
       if ("value" in inputEl && (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT")) {
         inputEl.value = promptText;
@@ -549,122 +568,6 @@
     return { submitted: true, method: "enter" };
   }
 
-  // extension/content/planApprover.js
-  var APPROVAL_KEYWORDS = [
-    "start research",
-    "iniciar pesquisa",
-    "confirmar",
-    "approve plan"
-  ];
-  var APPROVAL_SELECTORS = [
-    'button[aria-label*="Start research" i]',
-    'button[aria-label*="Iniciar pesquisa" i]',
-    'button[aria-label*="Confirmar" i]',
-    'button[aria-label*="Approve" i]',
-    'gem-icon-button[aria-label*="Start research" i]',
-    'gem-icon-button[aria-label*="Iniciar pesquisa" i]',
-    "button"
-  ];
-  function isApprovalButton(btn) {
-    if (!btn) return false;
-    if (btn.disabled || btn.hasAttribute?.("disabled")) {
-      return false;
-    }
-    const label = (btn.getAttribute?.("aria-label") || "").toLowerCase();
-    const text = (btn.textContent || "").trim().toLowerCase();
-    return APPROVAL_KEYWORDS.some((kw) => label.includes(kw) || text.includes(kw));
-  }
-  function findApprovalButton(container) {
-    if (!container || typeof container.querySelectorAll !== "function") {
-      return null;
-    }
-    for (const selector of APPROVAL_SELECTORS) {
-      const candidates = container.querySelectorAll(selector);
-      for (const btn of candidates) {
-        if (isApprovalButton(btn)) {
-          return btn;
-        }
-      }
-    }
-    return null;
-  }
-  function isDirectResponseActive(container) {
-    if (!container || typeof container.querySelector !== "function") return false;
-    const stopBtn = container.querySelector(
-      'button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i], [role="button"][aria-label*="Stop" i], gem-icon-button[aria-label*="Stop" i], gem-icon-button[aria-label*="Parar" i]'
-    );
-    if (stopBtn && !stopBtn.disabled) return true;
-    const isGen = container.querySelector(
-      '[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar, mat-progress-spinner, [data-is-thinking="true"], .sparkle-spinner'
-    );
-    if (isGen) return true;
-    const responseEl = container.querySelector(
-      "message-content, .model-response-text, div.markdown-main-panel, div.markdown"
-    );
-    if (responseEl && (responseEl.innerText || responseEl.textContent || "").trim().length > 0) {
-      return true;
-    }
-    return false;
-  }
-  function watchAndApprovePlan(container = typeof document !== "undefined" ? document.body : null, timeoutMs = 6e4, options = {}) {
-    return new Promise((resolve, reject) => {
-      if (!container) {
-        return reject(new Error("CONTAINER_NOT_AVAILABLE"));
-      }
-      const immediateBtn = findApprovalButton(container);
-      if (immediateBtn) {
-        const text = (immediateBtn.textContent || immediateBtn.getAttribute?.("aria-label") || "").trim();
-        immediateBtn.click();
-        return resolve({ approved: true, buttonText: text });
-      }
-      if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
-        return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
-      }
-      let observer = null;
-      let timer = null;
-      const cleanup = () => {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      };
-      const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : null;
-      if (MutationObserverClass) {
-        observer = new MutationObserver(() => {
-          const btn = findApprovalButton(container);
-          if (btn) {
-            const text = (btn.textContent || btn.getAttribute?.("aria-label") || "").trim();
-            cleanup();
-            btn.click();
-            resolve({ approved: true, buttonText: text });
-            return;
-          }
-          if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
-            cleanup();
-            resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
-            return;
-          }
-        });
-        observer.observe(container, {
-          childList: true,
-          subtree: true
-        });
-      }
-      timer = setTimeout(() => {
-        if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
-          cleanup();
-          return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
-        }
-        cleanup();
-        reject(new Error("PLAN_APPROVAL_TIMEOUT"));
-      }, timeoutMs);
-    });
-  }
-
   // extension/content/researchMonitor.js
   var STOP_BUTTON_SELECTORS = [
     'button[aria-label*="Stop" i]',
@@ -690,6 +593,32 @@
     ".error-message",
     '[data-test-id*="error"]'
   ];
+  var LIMIT_REACHED_ERROR_CODE = "503_LIMIT_REACHED";
+  var LIMIT_REACHED_PATTERNS = [
+    /limite\s+(?:de\s+[\w\s]{0,25})?(?:foi\s+)?atingido/i,
+    /atingiu\s+(?:o|seu)\s+limite/i,
+    /limit\s+(?:has\s+been\s+)?reached/i,
+    /reached\s+(?:your|the)\s+(?:[\w\s]{0,25})?limit/i,
+    /usage\s+limit/i,
+    /quota\s+exceeded/i
+  ];
+  var LIMIT_CONTAINER_SELECTORS = [
+    '[role="alert"]',
+    '[role="dialog"]',
+    '[role="status"]',
+    ".error-message",
+    '[data-test-id*="error"]',
+    "mat-snack-bar-container",
+    ".cdk-overlay-container",
+    ".snackbar",
+    ".banner",
+    "message-content",
+    ".markdown",
+    ".model-response-text",
+    ".response-content",
+    "model-response"
+  ];
+  var USER_INPUT_SELECTOR = "user-query, .user-query, [data-message-author='user'], rich-textarea, textarea, input";
   var RESPONSE_ACTION_SELECTORS = [
     'button[aria-label*="Copiar" i]',
     'button[aria-label*="Copy" i]',
@@ -837,6 +766,64 @@
     }
     return "";
   }
+  function normalizeForLimitCheck(text) {
+    return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  }
+  function matchesLimitReachedText(text) {
+    const normalized = normalizeForLimitCheck(text);
+    if (!normalized) return false;
+    return LIMIT_REACHED_PATTERNS.some((pattern) => pattern.test(normalized));
+  }
+  function isUserInputNode(el) {
+    if (!el) return false;
+    if (typeof el.matches === "function" && el.matches(USER_INPUT_SELECTOR)) return true;
+    if (typeof el.closest === "function" && el.closest(USER_INPUT_SELECTOR)) return true;
+    return false;
+  }
+  function findLimitElementOutsideUserInput(node) {
+    if (!node || isUserInputNode(node)) return null;
+    const hasUserInputDescendant = typeof node.querySelector === "function" && Boolean(node.querySelector(USER_INPUT_SELECTOR));
+    if (!hasUserInputDescendant) {
+      const rawText = (node.innerText || node.textContent || "").trim();
+      return matchesLimitReachedText(rawText) ? node : null;
+    }
+    const children = node.children || [];
+    for (const child of children) {
+      const found = findLimitElementOutsideUserInput(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  function detectLimitReachedInDOM(container) {
+    if (!container) return null;
+    const root = container.body || container;
+    if (typeof root.querySelectorAll === "function") {
+      for (const sel of LIMIT_CONTAINER_SELECTORS) {
+        const candidates = root.querySelectorAll(sel);
+        for (const el of candidates) {
+          if (isUserInputNode(el)) continue;
+          const rawText = (el.innerText || el.textContent || "").trim();
+          if (matchesLimitReachedText(rawText)) {
+            return {
+              code: LIMIT_REACHED_ERROR_CODE,
+              element: el,
+              message: rawText
+            };
+          }
+        }
+      }
+      const fallbackEl = findLimitElementOutsideUserInput(root);
+      if (fallbackEl) {
+        const rawText = (fallbackEl.innerText || fallbackEl.textContent || "").trim();
+        return {
+          code: LIMIT_REACHED_ERROR_CODE,
+          element: fallbackEl,
+          message: rawText
+        };
+      }
+    }
+    return null;
+  }
   function detectErrorInDOM(container) {
     if (!container || !container.querySelector) return null;
     for (const sel of ERROR_SELECTORS) {
@@ -878,6 +865,11 @@
       };
       const checkState = () => {
         if (finished) return;
+        const limitInfo = detectLimitReachedInDOM(container);
+        if (limitInfo) {
+          cleanup();
+          return reject(new Error(`${LIMIT_REACHED_ERROR_CODE}: ${limitInfo.message}`));
+        }
         const errorEl = detectErrorInDOM(container);
         if (errorEl) {
           const errorText = errorEl.textContent?.trim() || "Erro desconhecido no DOM do Gemini";
@@ -955,6 +947,132 @@
         }
       }, timeoutMs);
       checkState();
+    });
+  }
+
+  // extension/content/planApprover.js
+  var APPROVAL_KEYWORDS = [
+    "start research",
+    "iniciar pesquisa",
+    "confirmar",
+    "approve plan"
+  ];
+  var APPROVAL_SELECTORS = [
+    'button[aria-label*="Start research" i]',
+    'button[aria-label*="Iniciar pesquisa" i]',
+    'button[aria-label*="Confirmar" i]',
+    'button[aria-label*="Approve" i]',
+    'gem-icon-button[aria-label*="Start research" i]',
+    'gem-icon-button[aria-label*="Iniciar pesquisa" i]',
+    "button"
+  ];
+  function isApprovalButton(btn) {
+    if (!btn) return false;
+    if (btn.disabled || btn.hasAttribute?.("disabled")) {
+      return false;
+    }
+    const label = (btn.getAttribute?.("aria-label") || "").toLowerCase();
+    const text = (btn.textContent || "").trim().toLowerCase();
+    return APPROVAL_KEYWORDS.some((kw) => label.includes(kw) || text.includes(kw));
+  }
+  function findApprovalButton(container) {
+    if (!container || typeof container.querySelectorAll !== "function") {
+      return null;
+    }
+    for (const selector of APPROVAL_SELECTORS) {
+      const candidates = container.querySelectorAll(selector);
+      for (const btn of candidates) {
+        if (isApprovalButton(btn)) {
+          return btn;
+        }
+      }
+    }
+    return null;
+  }
+  function isDirectResponseActive(container) {
+    if (!container || typeof container.querySelector !== "function") return false;
+    const stopBtn = container.querySelector(
+      'button[aria-label*="Stop" i], button[aria-label*="Interromper" i], button[aria-label*="Parar" i], [role="button"][aria-label*="Stop" i], gem-icon-button[aria-label*="Stop" i], gem-icon-button[aria-label*="Parar" i]'
+    );
+    if (stopBtn && !stopBtn.disabled) return true;
+    const isGen = container.querySelector(
+      '[data-is-generating="true"], .loading, .thinking-indicator, mat-progress-bar, mat-progress-spinner, [data-is-thinking="true"], .sparkle-spinner'
+    );
+    if (isGen) return true;
+    const responseEl = container.querySelector(
+      "message-content, .model-response-text, div.markdown-main-panel, div.markdown"
+    );
+    if (responseEl && (responseEl.innerText || responseEl.textContent || "").trim().length > 0) {
+      return true;
+    }
+    return false;
+  }
+  function watchAndApprovePlan(container = typeof document !== "undefined" ? document.body : null, timeoutMs = 6e4, options = {}) {
+    return new Promise((resolve, reject) => {
+      if (!container) {
+        return reject(new Error("CONTAINER_NOT_AVAILABLE"));
+      }
+      const immediateLimit = detectLimitReachedInDOM(container);
+      if (immediateLimit) {
+        return reject(new Error(`${LIMIT_REACHED_ERROR_CODE}: ${immediateLimit.message}`));
+      }
+      const immediateBtn = findApprovalButton(container);
+      if (immediateBtn) {
+        const text = (immediateBtn.textContent || immediateBtn.getAttribute?.("aria-label") || "").trim();
+        immediateBtn.click();
+        return resolve({ approved: true, buttonText: text });
+      }
+      if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+        return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+      }
+      let observer = null;
+      let timer = null;
+      const cleanup = () => {
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
+      const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : null;
+      if (MutationObserverClass) {
+        observer = new MutationObserver(() => {
+          const limitInfo = detectLimitReachedInDOM(container);
+          if (limitInfo) {
+            cleanup();
+            reject(new Error(`${LIMIT_REACHED_ERROR_CODE}: ${limitInfo.message}`));
+            return;
+          }
+          const btn = findApprovalButton(container);
+          if (btn) {
+            const text = (btn.textContent || btn.getAttribute?.("aria-label") || "").trim();
+            cleanup();
+            btn.click();
+            resolve({ approved: true, buttonText: text });
+            return;
+          }
+          if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+            cleanup();
+            resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+            return;
+          }
+        });
+        observer.observe(container, {
+          childList: true,
+          subtree: true
+        });
+      }
+      timer = setTimeout(() => {
+        if (options.allowDirectResponse !== false && isDirectResponseActive(container)) {
+          cleanup();
+          return resolve({ approved: false, directResponse: true, buttonText: "DIRECT_GENERATION" });
+        }
+        cleanup();
+        reject(new Error("PLAN_APPROVAL_TIMEOUT"));
+      }, timeoutMs);
     });
   }
 
@@ -1529,6 +1647,10 @@ ${this._renderTable(node)}
     try {
       console.log(`[Bridge CS] Iniciando automa\xE7\xE3o para tarefa ${task.activeTaskId}...`);
       await waitForSessionReadiness(options.readinessDelayMs);
+      const preLimit = detectLimitReachedInDOM(doc.body || doc);
+      if (preLimit) {
+        throw new Error(`${LIMIT_REACHED_ERROR_CODE}: ${preLimit.message}`);
+      }
       if (options.enableToolSelection === true) {
         const toolTimeout = options.toolTimeoutMs || (isNodeTest ? 50 : 4e3);
         const toolRes = await selectDeepResearch(doc, toolTimeout);
@@ -1627,12 +1749,16 @@ ${this._renderTable(node)}
       };
     } catch (err) {
       console.error(`[Bridge CS] Falha durante automa\xE7\xE3o da tarefa ${task?.activeTaskId}:`, err);
+      const rawMsg = err?.message || "AUTOMATION_ERROR";
+      const isLimitError = rawMsg.startsWith(`${LIMIT_REACHED_ERROR_CODE}:`) || rawMsg === LIMIT_REACHED_ERROR_CODE;
+      const errorCode = isLimitError ? LIMIT_REACHED_ERROR_CODE : rawMsg;
+      const errorMessage = isLimitError ? rawMsg.slice(LIMIT_REACHED_ERROR_CODE.length).replace(/^:\s*/, "") || "Limite atingido na p\xE1gina de busca" : err?.message;
       if (chromeApi?.runtime?.sendMessage) {
         await chromeApi.runtime.sendMessage({
           type: "TASK_FAILED",
           taskId: task?.activeTaskId,
-          error: err.message || "AUTOMATION_ERROR",
-          message: err.message
+          error: errorCode,
+          message: errorMessage
         });
       }
       throw err;

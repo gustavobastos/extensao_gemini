@@ -49,7 +49,7 @@ class FalhaTarefaRequest(BaseModel):
     erro: str = Field(..., min_length=1, description="Mensagem descritiva do erro")
     codigo: Optional[str] = Field(
         default="UNKNOWN_ERROR",
-        description="Código do erro (ex: AUTH_REQUIRED, TIMEOUT)"
+        description="Código do erro (ex: AUTH_REQUIRED, TIMEOUT, 503_LIMIT_REACHED)"
     )
 
 

@@ -4,7 +4,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setupDOMEnvironment, MockMutationObserver } from "./mocks/dom.js";
-import { watchResearchCompletion, isGenerationActive, detectErrorInDOM } from "../content/researchMonitor.js";
+import {
+  watchResearchCompletion,
+  isGenerationActive,
+  detectErrorInDOM,
+  detectLimitReachedInDOM,
+  LIMIT_REACHED_ERROR_CODE
+} from "../content/researchMonitor.js";
 
 test("researchMonitor: conclusão imediata quando não há geração ativa e já está estável", async () => {
   const { document } = setupDOMEnvironment();
@@ -170,4 +176,49 @@ test("researchMonitor: conclusão imediata via hasResponseCompleted quando açõ
   });
 
   assert.equal(result.completed, true);
+});
+
+test("researchMonitor: detectLimitReachedInDOM identifica 'Limite atingido' e variações ignorando prompt do usuário", () => {
+  const { document } = setupDOMEnvironment();
+  const container = document.body;
+
+  // Texto do usuário não deve disparar falso positivo
+  const userQuery = document.createElement("user-query");
+  userQuery.textContent = "Explique o erro Limite atingido no Gemini";
+  container.appendChild(userQuery);
+  assert.equal(detectLimitReachedInDOM(container), null);
+
+  // Banner ou alerta real de limite atingido
+  const banner = document.createElement("div");
+  banner.setAttribute("role", "alert");
+  banner.textContent = "Limite atingido. Tente novamente mais tarde.";
+  container.appendChild(banner);
+
+  const detected = detectLimitReachedInDOM(container);
+  assert.ok(detected);
+  assert.equal(detected.code, LIMIT_REACHED_ERROR_CODE);
+  assert.match(detected.message, /Limite atingido/i);
+});
+
+test("researchMonitor: watchResearchCompletion rejeita com 503_LIMIT_REACHED quando limite é atingido", async () => {
+  const { document } = setupDOMEnvironment();
+  const container = document.body;
+
+  const msg = document.createElement("message-content");
+  msg.textContent = "O limite de uso foi atingido para esta conta.";
+  container.appendChild(msg);
+
+  await assert.rejects(
+    async () => {
+      await watchResearchCompletion(container, {
+        debounceMs: 50,
+        checkIntervalMs: 20,
+        timeoutMs: 1000
+      });
+    },
+    {
+      name: "Error",
+      message: /^503_LIMIT_REACHED:/
+    }
+  );
 });

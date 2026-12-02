@@ -2,6 +2,7 @@
  * Módulo observador MutationObserver para detecção e aprovação autônoma do plano de pesquisa.
  * Aguarda a renderização do card de planejamento e aciona o clique no botão de início/confirmação.
  */
+import { detectLimitReachedInDOM, LIMIT_REACHED_ERROR_CODE } from "./researchMonitor.js";
 
 const APPROVAL_KEYWORDS = [
   "start research",
@@ -106,6 +107,12 @@ export function watchAndApprovePlan(
       return reject(new Error("CONTAINER_NOT_AVAILABLE"));
     }
 
+    // 0. Verificação inicial síncrona de limite atingido
+    const immediateLimit = detectLimitReachedInDOM(container);
+    if (immediateLimit) {
+      return reject(new Error(`${LIMIT_REACHED_ERROR_CODE}: ${immediateLimit.message}`));
+    }
+
     // 1. Verificação inicial síncrona de botão de aprovação
     const immediateBtn = findApprovalButton(container);
     if (immediateBtn) {
@@ -137,6 +144,13 @@ export function watchAndApprovePlan(
     const MutationObserverClass = typeof MutationObserver !== "undefined" ? MutationObserver : null;
     if (MutationObserverClass) {
       observer = new MutationObserver(() => {
+        const limitInfo = detectLimitReachedInDOM(container);
+        if (limitInfo) {
+          cleanup();
+          reject(new Error(`${LIMIT_REACHED_ERROR_CODE}: ${limitInfo.message}`));
+          return;
+        }
+
         const btn = findApprovalButton(container);
         if (btn) {
           const text = (btn.textContent || btn.getAttribute?.("aria-label") || "").trim();
