@@ -413,59 +413,45 @@ export async function injectAndSubmitPrompt(
 
     // RE-OBTÉM o botão no DOM para garantir referência atualizada após a pausa
     const liveSendBtn = resolveClickableTarget(findSendButton(doc)) || sendBtn;
+    const primaryTarget = resolveClickableTarget(liveSendBtn) || liveSendBtn;
 
     console.log(`[Bridge CS] Acionando clique no botão de envio...`);
 
-    // Coleta todos os alvos relacionados para despacho redundante
-    const targets = new Set();
-    targets.add(liveSendBtn);
-    if (liveSendBtn.shadowRoot) {
-      const sb = liveSendBtn.shadowRoot.querySelector("button, [role='button']");
-      if (sb) targets.add(sb);
+    if (typeof primaryTarget.focus === "function") {
+      primaryTarget.focus();
     }
-    const inner = liveSendBtn.querySelector?.("button, [role='button']");
-    if (inner) targets.add(inner);
-    const outer = liveSendBtn.closest?.("button, [role='button'], gem-icon-button");
-    if (outer) targets.add(outer);
+    if (primaryTarget.hasAttribute?.("disabled")) primaryTarget.removeAttribute("disabled");
+    if ("disabled" in primaryTarget) primaryTarget.disabled = false;
+    if (primaryTarget.getAttribute?.("aria-disabled") === "true") primaryTarget.setAttribute("aria-disabled", "false");
 
-    for (const target of targets) {
-      if (typeof target.focus === "function") {
-        target.focus();
-      }
-      if (target.hasAttribute?.("disabled")) target.removeAttribute("disabled");
-      if ("disabled" in target) target.disabled = false;
-      if (target.getAttribute?.("aria-disabled") === "true") target.setAttribute("aria-disabled", "false");
-
-      const downOpts = {
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        view: win,
-        button: 0,
-        buttons: 1
-      };
-      try { target.dispatchEvent(new PointerEventClass("pointerdown", downOpts)); } catch {}
-      try { target.dispatchEvent(new MouseEventClass("mousedown", downOpts)); } catch {}
-    }
+    const downOpts = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      button: 0,
+      buttons: 1
+    };
+    try { primaryTarget.dispatchEvent(new PointerEventClass("pointerdown", downOpts)); } catch {}
+    try { primaryTarget.dispatchEvent(new MouseEventClass("mousedown", downOpts)); } catch {}
 
     const clickHoldDelayMs = isNodeTest ? 2 : 50;
     await new Promise((r) => setTimeout(r, clickHoldDelayMs));
 
-    for (const target of targets) {
-      const upOpts = {
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        view: win,
-        button: 0,
-        buttons: 0
-      };
-      try { target.dispatchEvent(new PointerEventClass("pointerup", upOpts)); } catch {}
-      try { target.dispatchEvent(new MouseEventClass("mouseup", upOpts)); } catch {}
-      try { target.dispatchEvent(new MouseEventClass("click", upOpts)); } catch {}
-      if (typeof target.click === "function") {
-        target.click();
-      }
+    const upOpts = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      button: 0,
+      buttons: 0
+    };
+    try { primaryTarget.dispatchEvent(new PointerEventClass("pointerup", upOpts)); } catch {}
+    try { primaryTarget.dispatchEvent(new MouseEventClass("mouseup", upOpts)); } catch {}
+    if (typeof primaryTarget.click === "function") {
+      primaryTarget.click();
+    } else {
+      try { primaryTarget.dispatchEvent(new MouseEventClass("click", upOpts)); } catch {}
     }
 
     return { submitted: true, method: "button" };

@@ -466,66 +466,54 @@
         await new Promise((r) => setTimeout(r, preClickDelayMs));
       }
       const liveSendBtn = resolveClickableTarget(findSendButton(doc)) || sendBtn;
+      const primaryTarget = resolveClickableTarget(liveSendBtn) || liveSendBtn;
       console.log(`[Bridge CS] Acionando clique no bot\xE3o de envio...`);
-      const targets = /* @__PURE__ */ new Set();
-      targets.add(liveSendBtn);
-      if (liveSendBtn.shadowRoot) {
-        const sb = liveSendBtn.shadowRoot.querySelector("button, [role='button']");
-        if (sb) targets.add(sb);
+      if (typeof primaryTarget.focus === "function") {
+        primaryTarget.focus();
       }
-      const inner = liveSendBtn.querySelector?.("button, [role='button']");
-      if (inner) targets.add(inner);
-      const outer = liveSendBtn.closest?.("button, [role='button'], gem-icon-button");
-      if (outer) targets.add(outer);
-      for (const target of targets) {
-        if (typeof target.focus === "function") {
-          target.focus();
-        }
-        if (target.hasAttribute?.("disabled")) target.removeAttribute("disabled");
-        if ("disabled" in target) target.disabled = false;
-        if (target.getAttribute?.("aria-disabled") === "true") target.setAttribute("aria-disabled", "false");
-        const downOpts = {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          view: win,
-          button: 0,
-          buttons: 1
-        };
-        try {
-          target.dispatchEvent(new PointerEventClass("pointerdown", downOpts));
-        } catch {
-        }
-        try {
-          target.dispatchEvent(new MouseEventClass("mousedown", downOpts));
-        } catch {
-        }
+      if (primaryTarget.hasAttribute?.("disabled")) primaryTarget.removeAttribute("disabled");
+      if ("disabled" in primaryTarget) primaryTarget.disabled = false;
+      if (primaryTarget.getAttribute?.("aria-disabled") === "true") primaryTarget.setAttribute("aria-disabled", "false");
+      const downOpts = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: win,
+        button: 0,
+        buttons: 1
+      };
+      try {
+        primaryTarget.dispatchEvent(new PointerEventClass("pointerdown", downOpts));
+      } catch {
+      }
+      try {
+        primaryTarget.dispatchEvent(new MouseEventClass("mousedown", downOpts));
+      } catch {
       }
       const clickHoldDelayMs = isNodeTest2 ? 2 : 50;
       await new Promise((r) => setTimeout(r, clickHoldDelayMs));
-      for (const target of targets) {
-        const upOpts = {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          view: win,
-          button: 0,
-          buttons: 0
-        };
+      const upOpts = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: win,
+        button: 0,
+        buttons: 0
+      };
+      try {
+        primaryTarget.dispatchEvent(new PointerEventClass("pointerup", upOpts));
+      } catch {
+      }
+      try {
+        primaryTarget.dispatchEvent(new MouseEventClass("mouseup", upOpts));
+      } catch {
+      }
+      if (typeof primaryTarget.click === "function") {
+        primaryTarget.click();
+      } else {
         try {
-          target.dispatchEvent(new PointerEventClass("pointerup", upOpts));
+          primaryTarget.dispatchEvent(new MouseEventClass("click", upOpts));
         } catch {
-        }
-        try {
-          target.dispatchEvent(new MouseEventClass("mouseup", upOpts));
-        } catch {
-        }
-        try {
-          target.dispatchEvent(new MouseEventClass("click", upOpts));
-        } catch {
-        }
-        if (typeof target.click === "function") {
-          target.click();
         }
       }
       return { submitted: true, method: "button" };
@@ -1765,12 +1753,19 @@ ${this._renderTable(node)}
     }
   }
   if (typeof window !== "undefined" && typeof document !== "undefined" && !isNodeTest) {
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => {
-        runContentAutomation().catch((err) => console.error("[Bridge CS] Erro na execu\xE7\xE3o inicial:", err));
-      });
+    if (window.__geminiBridgeAutomationStarted) {
+      console.warn("[Bridge CS] Automa\xE7\xE3o j\xE1 iniciada nesta p\xE1gina. Ignorando execu\xE7\xE3o duplicada.");
     } else {
-      runContentAutomation().catch((err) => console.error("[Bridge CS] Erro na execu\xE7\xE3o:", err));
+      window.__geminiBridgeAutomationStarted = true;
+      const startAutomation = () => runContentAutomation().catch((err) => {
+        window.__geminiBridgeAutomationStarted = false;
+        console.error("[Bridge CS] Erro na execu\xE7\xE3o:", err);
+      });
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", startAutomation, { once: true });
+      } else {
+        startAutomation();
+      }
     }
   }
 })();

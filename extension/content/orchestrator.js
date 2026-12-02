@@ -225,11 +225,20 @@ export async function runContentAutomation(options = {}) {
 
 // Inicialização automática quando injetado dinamicamente na página do Gemini Web
 if (typeof window !== "undefined" && typeof document !== "undefined" && !isNodeTest) {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      runContentAutomation().catch((err) => console.error("[Bridge CS] Erro na execução inicial:", err));
-    });
+  if (window.__geminiBridgeAutomationStarted) {
+    console.warn("[Bridge CS] Automação já iniciada nesta página. Ignorando execução duplicada.");
   } else {
-    runContentAutomation().catch((err) => console.error("[Bridge CS] Erro na execução:", err));
+    window.__geminiBridgeAutomationStarted = true;
+    const startAutomation = () =>
+      runContentAutomation().catch((err) => {
+        window.__geminiBridgeAutomationStarted = false;
+        console.error("[Bridge CS] Erro na execução:", err);
+      });
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", startAutomation, { once: true });
+    } else {
+      startAutomation();
+    }
   }
 }

@@ -13,6 +13,7 @@ import { fetchNextTask, reportTaskFailure, completeTask } from "./api.js";
 import { openGeminiTab, closeGeminiTab, isTabOpen, isTabClosedIntentionally } from "./tabManager.js";
 
 let isPolling = false;
+let taskClaimLock = Promise.resolve();
 
 /**
  * Trata o evento de alarme para consultar novas tarefas na fila do backend local
@@ -76,6 +77,16 @@ export async function handlePollTick() {
         await handleTabRemoved(state.activeTabId);
         return;
       }
+
+      // activeTaskId existe mas activeTabId está ausente: estado inconsistente -> reporta falha e limpa em vez de puxar outra tarefa
+      console.warn(`[Bridge SW] Tarefa ativa ${state.activeTaskId} sem activeTabId válido. Limpando estado inconsistente.`);
+      await reportTaskFailure(
+        state.activeTaskId,
+        "INVALID_ACTIVE_STATE",
+        "Estado ativo inconsistente sem aba associada"
+      );
+      await clearActiveTaskState();
+      return;
     }
 
     // Nenhuma tarefa em andamento, consulta a fila
@@ -187,29 +198,40 @@ export async function handleRuntimeMessage(message, sender) {
     senderTabId !== state.activeTabId;
 
   switch (message.type) {
-    case "GET_ACTIVE_TASK":
-      if (isUnauthorizedTab) {
-        console.warn(`[Bridge SW] Ignorando GET_ACTIVE_TASK de aba não autorizada (tabId: ${senderTabId}, esperada: ${state.activeTabId}).`);
+    case "GET_ACTIVE_TASK": {
+      const claimPromise = taskClaimLock.then(async () => {
+        const currentState = await getState();
+        const unauthorized =
+          senderTabId !== undefined &&
+          currentState.activeTabId !== null &&
+          senderTabId !== currentState.activeTabId;
+
+        if (unauthorized) {
+          console.warn(`[Bridge SW] Ignorando GET_ACTIVE_TASK de aba não autorizada (tabId: ${senderTabId}, esperada: ${currentState.activeTabId}).`);
+          return {
+            activeTaskId: null,
+            activePrompt: null,
+            status: "IDLE"
+          };
+        }
+        if (!currentState.activeTaskId || currentState.status !== "TAB_OPENED") {
+          console.warn(`[Bridge SW] GET_ACTIVE_TASK ignorado: tarefa ${currentState.activeTaskId} já iniciada ou inexistente (status: ${currentState.status}).`);
+          return {
+            activeTaskId: null,
+            activePrompt: null,
+            status: currentState.status
+          };
+        }
+        await setState({ status: "INJECTING_PROMPT" });
         return {
-          activeTaskId: null,
-          activePrompt: null,
-          status: "IDLE"
+          activeTaskId: currentState.activeTaskId,
+          activePrompt: currentState.activePrompt,
+          status: "INJECTING_PROMPT"
         };
-      }
-      if (!state.activeTaskId || state.status !== "TAB_OPENED") {
-        console.warn(`[Bridge SW] GET_ACTIVE_TASK ignorado: tarefa ${state.activeTaskId} já iniciada ou inexistente (status: ${state.status}).`);
-        return {
-          activeTaskId: null,
-          activePrompt: null,
-          status: state.status
-        };
-      }
-      await setState({ status: "INJECTING_PROMPT" });
-      return {
-        activeTaskId: state.activeTaskId,
-        activePrompt: state.activePrompt,
-        status: "INJECTING_PROMPT"
-      };
+      });
+      taskClaimLock = claimPromise.catch(() => {});
+      return claimPromise;
+    }
 
     case "AUTH_REQUIRED":
       if (isUnauthorizedTab) return { received: false, ignored: true };

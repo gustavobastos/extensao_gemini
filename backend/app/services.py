@@ -14,12 +14,44 @@ def _now_iso_utc() -> str:
 
 
 async def criar_tarefa(db_path: str, prompt: str) -> Dict[str, Any]:
-    """Cria uma nova tarefa na fila com status 'pendente'."""
+    """Cria uma nova tarefa na fila com status 'pendente', evitando duplicar tarefas ativas com o mesmo prompt."""
     task_id = str(uuid.uuid4())
     now = _now_iso_utc()
     status = "pendente"
 
     async with get_db(db_path) as db:
+        await db.execute("BEGIN IMMEDIATE;")
+        async with db.execute(
+            """
+            SELECT id, prompt, status, markdown_relatorio, fontes, erro, created_at, updated_at
+            FROM tarefas
+            WHERE prompt = ? AND status IN ('pendente', 'em_progresso')
+            ORDER BY created_at ASC
+            LIMIT 1
+            """,
+            (prompt,),
+        ) as cursor:
+            existing = await cursor.fetchone()
+            if existing:
+                await db.rollback()
+                fontes_raw = existing["fontes"]
+                fontes = None
+                if fontes_raw:
+                    try:
+                        fontes = json.loads(fontes_raw)
+                    except Exception:
+                        fontes = []
+                return {
+                    "id": existing["id"],
+                    "prompt": existing["prompt"],
+                    "status": existing["status"],
+                    "markdown_relatorio": existing["markdown_relatorio"],
+                    "fontes": fontes,
+                    "erro": existing["erro"],
+                    "created_at": existing["created_at"],
+                    "updated_at": existing["updated_at"],
+                }
+
         await db.execute(
             """
             INSERT INTO tarefas (id, prompt, status, created_at, updated_at)

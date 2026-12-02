@@ -227,3 +227,48 @@ test("Service Worker: handlePollTick ignora chamadas concorrentes enquanto polli
   await firstTick;
   assert.equal(fetchCount, 1);
 });
+
+test("Service Worker: chamadas concorrentes a GET_ACTIVE_TASK entregam tarefa no máximo uma vez", async () => {
+  await setState({
+    activeTaskId: "task-race-456",
+    activePrompt: "Pesquisa concorrente",
+    activeTabId: 300,
+    status: "TAB_OPENED"
+  });
+
+  const [res1, res2] = await Promise.all([
+    handleRuntimeMessage({ type: "GET_ACTIVE_TASK" }, { tab: { id: 300 } }),
+    handleRuntimeMessage({ type: "GET_ACTIVE_TASK" }, { tab: { id: 300 } })
+  ]);
+
+  const delivered = [res1, res2].filter((r) => r && r.activeTaskId === "task-race-456");
+  const ignored = [res1, res2].filter((r) => r && r.activeTaskId === null);
+
+  assert.equal(delivered.length, 1, "Apenas uma chamada concorrente pode receber a tarefa");
+  assert.equal(ignored.length, 1, "A segunda chamada concorrente deve ser ignorada");
+});
+
+test("Service Worker: handlePollTick com activeTaskId sem activeTabId não busca nova tarefa", async () => {
+  await setState({
+    activeTaskId: "task-orphan-789",
+    activePrompt: "Orphan task",
+    activeTabId: null,
+    status: "TAB_OPENED",
+    startedAt: Date.now(),
+    lastHeartbeatAt: Date.now()
+  });
+
+  const calledEndpoints = [];
+  globalThis.fetch = async (url) => {
+    calledEndpoints.push(url);
+    return { status: 200, ok: true, json: async () => ({ status: "sucesso" }) };
+  };
+
+  await handlePollTick();
+
+  assert.equal(calledEndpoints.some((u) => u.includes("/proxima-tarefa")), false, "Não deve consultar /proxima-tarefa");
+  assert.equal(calledEndpoints.some((u) => u.includes("/falha-tarefa")), true, "Deve reportar INVALID_ACTIVE_STATE");
+  const finalState = await getState();
+  assert.equal(finalState.activeTaskId, null);
+  assert.equal(finalState.status, "IDLE");
+});

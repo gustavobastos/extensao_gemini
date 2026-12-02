@@ -73,6 +73,26 @@ describe("promptInjector: Injeção sintética de prompt e submissão", () => {
     assert.equal(document.executedCommands.some((c) => c.command === "insertText" && c.value === "Pesquisa IA detalhada"), true);
   });
 
+  it("injectAndSubmitPrompt lida corretamente com prompts multilinhas sem descartar linhas", async () => {
+    const { document } = setupDOMEnvironment();
+    const editable = document.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    document.body.appendChild(editable);
+
+    const sendBtn = document.createElement("button");
+    sendBtn.setAttribute("aria-label", "Send prompt");
+    document.body.appendChild(sendBtn);
+
+    const multilinePrompt = "Linha 1: Ativos\nAXIA3 9\nCURY3 11\nWEGE3 39";
+    const result = await injectAndSubmitPrompt(multilinePrompt, document);
+
+    assert.equal(result.submitted, true);
+    assert.equal(result.method, "button");
+    const hasInsertHtml = document.executedCommands.some((c) => c.command === "insertHTML");
+    const hasInsertText = document.executedCommands.some((c) => c.command === "insertText");
+    assert.equal(hasInsertHtml || hasInsertText, true);
+  });
+
   it("injectAndSubmitPrompt recorre ao Enter se o botão de envio estiver desabilitado", async () => {
     const { document } = setupDOMEnvironment();
     const editable = document.createElement("div");
@@ -157,5 +177,33 @@ describe("promptInjector: Injeção sintética de prompt e submissão", () => {
       },
       { message: "INPUT_ELEMENT_NOT_FOUND" }
     );
+  });
+
+  it("injectAndSubmitPrompt dispara apenas um evento click mesmo com gem-icon-button wrapper", async () => {
+    const { document } = setupDOMEnvironment();
+
+    const richTextarea = document.createElement("rich-textarea");
+    const input = document.createElement("div");
+    input.setAttribute("contenteditable", "true");
+    richTextarea.appendChild(input);
+
+    const gemBtn = document.createElement("gem-icon-button");
+    gemBtn.setAttribute("class", "send-button");
+    const innerBtn = document.createElement("button");
+    innerBtn.setAttribute("aria-label", "Enviar");
+    gemBtn.appendChild(innerBtn);
+
+    let clickCount = 0;
+    gemBtn.addEventListener("click", () => {
+      clickCount++;
+    });
+
+    document.body.appendChild(richTextarea);
+    document.body.appendChild(gemBtn);
+
+    const res = await injectAndSubmitPrompt("Prompt sem clique duplo", document);
+    assert.equal(res.submitted, true);
+    assert.equal(res.method, "button");
+    assert.equal(clickCount, 1, "Deve disparar exatamente 1 clique com bubbling");
   });
 });

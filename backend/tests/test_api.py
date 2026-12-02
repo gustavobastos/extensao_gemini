@@ -228,3 +228,31 @@ async def test_falha_tarefa_limite_atingido_familia_500(client: httpx.AsyncClien
     data = get_resp.json()
     assert data["status"] == "falha"
     assert "[503_LIMIT_REACHED] Limite atingido" in data["erro"]
+
+
+@pytest.mark.asyncio
+async def test_criar_tarefa_deduplica_prompt_ativo(client: httpx.AsyncClient):
+    """POST /tarefas com prompt já pendente ou em_progresso retorna a mesma tarefa sem duplicar."""
+    prompt = "Pesquisa deduplicada sobre semicondutores"
+    resp1 = await client.post("/tarefas", json={"prompt": prompt})
+    assert resp1.status_code == 201
+    id1 = resp1.json()["id"]
+
+    # Enquanto pendente, reenvio retorna o mesmo ID
+    resp2 = await client.post("/tarefas", json={"prompt": prompt})
+    assert resp2.json()["id"] == id1
+
+    # Consome para em_progresso; reenvio ainda retorna o mesmo ID
+    prox = await client.get("/proxima-tarefa")
+    assert prox.json()["tarefa"]["id"] == id1
+
+    resp3 = await client.post("/tarefas", json={"prompt": prompt})
+    assert resp3.json()["id"] == id1
+
+    # Após concluir, permite criar uma nova tarefa com o mesmo prompt
+    await client.post(
+        "/concluir-tarefa",
+        json={"id": id1, "markdown_relatorio": "# Relatório", "fontes": []},
+    )
+    resp4 = await client.post("/tarefas", json={"prompt": prompt})
+    assert resp4.json()["id"] != id1
