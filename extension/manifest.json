@@ -19,8 +19,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://gemini.google.com/*"],
-      "js": ["content/content.js"],
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "content/content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -30,7 +34,9 @@
         "content/*.js",
         "content/vendor/*.js"
       ],
-      "matches": ["https://gemini.google.com/*"]
+      "matches": [
+        "https://gemini.google.com/*"
+      ]
     }
   ]
 }
