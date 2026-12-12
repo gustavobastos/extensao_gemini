@@ -3,6 +3,12 @@
  * Interage com elementos contenteditable e aciona botão de envio ou fallback com Enter.
  */
 
+const submittedPromptsByDoc = new WeakMap();
+
+function normalizePromptForLock(s) {
+  return (s || "").replace(/\r\n/g, " ").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+}
+
 const INPUT_SELECTORS = [
   'rich-textarea div[contenteditable="true"]',
   'rich-textarea .ql-editor',
@@ -188,6 +194,18 @@ export async function injectAndSubmitPrompt(
   if (!inputEl) {
     throw new Error("INPUT_ELEMENT_NOT_FOUND");
   }
+
+  let docSubmittedPrompts = submittedPromptsByDoc.get(doc);
+  if (!docSubmittedPrompts) {
+    docSubmittedPrompts = new Set();
+    submittedPromptsByDoc.set(doc, docSubmittedPrompts);
+  }
+  const normalizedPromptKey = normalizePromptForLock(promptText);
+  if (docSubmittedPrompts.has(normalizedPromptKey)) {
+    console.warn("[Bridge CS] Trava de injeção acionada: prompt idêntico já submetido neste documento. Ignorando.");
+    return { submitted: false, reason: "DUPLICATE_PROMPT_BLOCKED" };
+  }
+  docSubmittedPrompts.add(normalizedPromptKey);
 
   const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
   const InputEventClass = typeof InputEvent !== "undefined" ? InputEvent : (typeof CustomEvent !== "undefined" ? CustomEvent : Event);

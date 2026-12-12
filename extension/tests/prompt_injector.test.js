@@ -206,4 +206,31 @@ describe("promptInjector: Injeção sintética de prompt e submissão", () => {
     assert.equal(res.method, "button");
     assert.equal(clickCount, 1, "Deve disparar exatamente 1 clique com bubbling");
   });
+
+  it("injectAndSubmitPrompt bloqueia segunda submissão do mesmo prompt no mesmo documento", async () => {
+    const { document } = setupDOMEnvironment();
+
+    const richTextarea = document.createElement("rich-textarea");
+    const input = document.createElement("div");
+    input.setAttribute("contenteditable", "true");
+    richTextarea.appendChild(input);
+
+    const sendBtn = document.createElement("button");
+    sendBtn.setAttribute("aria-label", "Enviar");
+    let clickCount = 0;
+    sendBtn.addEventListener("click", () => {
+      clickCount++;
+    });
+
+    document.body.appendChild(richTextarea);
+    document.body.appendChild(sendBtn);
+
+    const first = await injectAndSubmitPrompt("Prompt com trava", document);
+    const second = await injectAndSubmitPrompt("  Prompt   com   trava ", document);
+
+    assert.equal(first.submitted, true);
+    assert.equal(second.submitted, false);
+    assert.equal(second.reason, "DUPLICATE_PROMPT_BLOCKED");
+    assert.equal(clickCount, 1, "Não deve clicar uma segunda vez para o mesmo prompt");
+  });
 });

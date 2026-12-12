@@ -82,6 +82,7 @@ None.
 | 2026-11-26 | 261126-wao | Evitar execucao duplicada da mesma tarefa na extensao e backend | complete ✓ |
 | 2026-12-02 | 261201-vo0 | Detectar limite atingido na pagina de busca e retornar erro familia 500 | complete ✓ |
 | 2026-12-02 | 261202-59t | Corrigir causas de execucao duplicada de tarefas na extensao e backend | complete ✓ |
+| 2026-12-02 | 261202-8x2 | Adicionar trava persistente e no DOM contra chamadas duplicadas ao Gemini | complete ✓ |
 
 ## Session Continuity
 

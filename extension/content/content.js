@@ -158,6 +158,10 @@
   }
 
   // extension/content/promptInjector.js
+  var submittedPromptsByDoc = /* @__PURE__ */ new WeakMap();
+  function normalizePromptForLock(s) {
+    return (s || "").replace(/\r\n/g, " ").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+  }
   var INPUT_SELECTORS = [
     'rich-textarea div[contenteditable="true"]',
     "rich-textarea .ql-editor",
@@ -272,6 +276,17 @@
     if (!inputEl) {
       throw new Error("INPUT_ELEMENT_NOT_FOUND");
     }
+    let docSubmittedPrompts = submittedPromptsByDoc.get(doc);
+    if (!docSubmittedPrompts) {
+      docSubmittedPrompts = /* @__PURE__ */ new Set();
+      submittedPromptsByDoc.set(doc, docSubmittedPrompts);
+    }
+    const normalizedPromptKey = normalizePromptForLock(promptText);
+    if (docSubmittedPrompts.has(normalizedPromptKey)) {
+      console.warn("[Bridge CS] Trava de inje\xE7\xE3o acionada: prompt id\xEAntico j\xE1 submetido neste documento. Ignorando.");
+      return { submitted: false, reason: "DUPLICATE_PROMPT_BLOCKED" };
+    }
+    docSubmittedPrompts.add(normalizedPromptKey);
     const win = doc.defaultView || (typeof window !== "undefined" ? window : null);
     const InputEventClass = typeof InputEvent !== "undefined" ? InputEvent : typeof CustomEvent !== "undefined" ? CustomEvent : Event;
     const KeyboardEventClass = typeof KeyboardEvent !== "undefined" ? KeyboardEvent : Event;
@@ -1596,6 +1611,18 @@ ${this._renderTable(node)}
   }
 
   // extension/content/orchestrator.js
+  var submittedKeysByDoc = /* @__PURE__ */ new WeakMap();
+  function getSubmittedKeysForDoc(doc) {
+    let keys = submittedKeysByDoc.get(doc);
+    if (!keys) {
+      keys = /* @__PURE__ */ new Set();
+      submittedKeysByDoc.set(doc, keys);
+    }
+    return keys;
+  }
+  function normalizePromptKey(prompt) {
+    return String(prompt || "").replace(/\s+/g, " ").trim();
+  }
   var isNodeTest = typeof process !== "undefined" && Boolean(
     process?.env?.NODE_TEST || process?.execArgv?.includes("--test") || process?.argv?.some((a) => a.includes("test"))
   );
@@ -1660,6 +1687,22 @@ ${this._renderTable(node)}
         }
       } else {
         console.log(`[Bridge CS] Pesquisa direta iniciada (sem clicar em ferramentas ou menus adicionais).`);
+      }
+      const docKeys = getSubmittedKeysForDoc(doc);
+      const taskLockKey = task.activeTaskId ? `task:${task.activeTaskId}` : null;
+      const promptLockKey = `prompt:${normalizePromptKey(task.activePrompt)}`;
+      if (taskLockKey && docKeys.has(taskLockKey) || docKeys.has(promptLockKey)) {
+        console.warn(`[Bridge CS] Trava acionada: tarefa ${task.activeTaskId} ou prompt id\xEAntico j\xE1 submetido neste documento. Abortando chamada duplicada.`);
+        return {
+          success: false,
+          reason: "DUPLICATE_SUBMISSION_BLOCKED",
+          taskId: task.activeTaskId
+        };
+      }
+      if (taskLockKey) docKeys.add(taskLockKey);
+      docKeys.add(promptLockKey);
+      if (typeof window !== "undefined") {
+        window.__geminiBridgePromptSubmitted = true;
       }
       await injectAndSubmitPrompt(task.activePrompt, doc, options.sendTimeoutMs, options);
       console.log(`[Bridge CS] Prompt injetado com sucesso para tarefa ${task.activeTaskId}.`);
@@ -1758,7 +1801,9 @@ ${this._renderTable(node)}
     } else {
       window.__geminiBridgeAutomationStarted = true;
       const startAutomation = () => runContentAutomation().catch((err) => {
-        window.__geminiBridgeAutomationStarted = false;
+        if (!window.__geminiBridgePromptSubmitted) {
+          window.__geminiBridgeAutomationStarted = false;
+        }
         console.error("[Bridge CS] Erro na execu\xE7\xE3o:", err);
       });
       if (document.readyState === "loading") {

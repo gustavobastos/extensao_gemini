@@ -17,6 +17,8 @@ async def test_dashboard_ui_html_structure(client: httpx.AsyncClient):
     assert 'id="task-list"' in html
     assert 'id="detail-panel"' in html
     assert 'id="delete-modal"' in html
+    assert 'id="clear-queue-modal"' in html
+    assert 'id="clear-queue-btn"' in html
     assert 'id="report-container"' in html
     assert 'id="sources-container"' in html
     assert 'id="search-input"' in html
@@ -26,6 +28,7 @@ async def test_dashboard_ui_html_structure(client: httpx.AsyncClient):
     assert "Gemini Web Deep Research" in html
     assert "Copiar Relatório Markdown" in html
     assert "Excluir Tarefa" in html
+    assert "Limpar fila (remover todas)" in html
     assert "Nenhuma pesquisa registrada" in html
     assert "A fila de pesquisas está vazia no momento" in html
     assert "Nenhuma pesquisa selecionada" in html

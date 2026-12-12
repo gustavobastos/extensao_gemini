@@ -199,6 +199,14 @@
           <button data-filter="concluida" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500">Concluídas</button>
           <button data-filter="falha" class="filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-slate-900/80 text-slate-300 border border-slate-700 hover:border-slate-500">Falhas</button>
         </div>
+
+        <!-- Ação de Limpar Fila Baseada no Filtro -->
+        <div class="pt-1">
+          <button id="clear-queue-btn" type="button" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-[13px] font-medium bg-red-600/15 hover:bg-red-600/25 text-red-300 hover:text-red-200 border border-red-500/40 hover:border-red-500 transition-colors shadow-sm" title="Limpar fila de acordo com o filtro selecionado">
+            <svg class="w-3.5 h-3.5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+            <span id="clear-queue-btn-label">Limpar fila (remover todas)</span>
+          </button>
+        </div>
       </div>
 
       <!-- Lista de Tarefas -->
@@ -314,6 +322,29 @@
     </div>
   </div>
 
+  <!-- Modal de Confirmação para Limpar Fila -->
+  <div id="clear-queue-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-slate-800 border border-slate-700 rounded-xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center gap-3 text-red-400 mb-4">
+        <div class="w-10 h-10 rounded-full bg-red-950/60 border border-red-500/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+        </div>
+        <h3 id="clear-queue-modal-title" class="text-[18px] font-semibold text-slate-100">Limpar Fila</h3>
+      </div>
+      <p id="clear-queue-modal-message" class="text-[14px] text-slate-300 leading-relaxed mb-6">
+        Tem certeza que deseja remover as tarefas com base no filtro selecionado? Esta ação não pode ser desfeita.
+      </p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="cancel-clear-queue-btn" type="button" class="px-4 py-2 rounded-lg text-[14px] font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors">
+          Cancelar
+        </button>
+        <button id="confirm-clear-queue-btn" type="button" class="px-4 py-2 rounded-lg text-[14px] font-medium bg-red-600 hover:bg-red-500 text-white transition-colors shadow-sm">
+          Confirmar Limpeza
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Notificação Flutuante Toast -->
   <div id="toast" class="fixed bottom-6 right-6 bg-slate-800 border border-blue-500 text-slate-100 px-4 py-2.5 rounded-lg shadow-xl text-[14px] flex items-center gap-2 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
     <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
@@ -353,6 +384,13 @@
       const deleteModalEl = document.getElementById('delete-modal');
       const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
       const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+      const clearQueueBtn = document.getElementById('clear-queue-btn');
+      const clearQueueBtnLabel = document.getElementById('clear-queue-btn-label');
+      const clearQueueModalEl = document.getElementById('clear-queue-modal');
+      const clearQueueModalTitle = document.getElementById('clear-queue-modal-title');
+      const clearQueueModalMessage = document.getElementById('clear-queue-modal-message');
+      const cancelClearQueueBtn = document.getElementById('cancel-clear-queue-btn');
+      const confirmClearQueueBtn = document.getElementById('confirm-clear-queue-btn');
       const autoRefreshIndicator = document.getElementById('auto-refresh-indicator');
       const autoRefreshText = document.getElementById('auto-refresh-text');
       const toggleRefreshBtn = document.getElementById('toggle-refresh-btn');
@@ -402,6 +440,24 @@
           dot: 'bg-red-400'
         }
       };
+
+      const filterLabels = {
+        todas: 'todas',
+        pendente: 'pendentes',
+        em_progresso: 'em progresso',
+        concluida: 'concluídas',
+        falha: 'falhas'
+      };
+
+      function updateClearQueueButton() {
+        if (!clearQueueBtnLabel) return;
+        if (currentFilter === 'todas') {
+          clearQueueBtnLabel.textContent = 'Limpar fila (remover todas)';
+        } else {
+          const label = filterLabels[currentFilter] || currentFilter;
+          clearQueueBtnLabel.textContent = `Limpar fila (remover ${label})`;
+        }
+      }
 
       function formatDate(isoStr) {
         if (!isoStr) return '-';
@@ -682,6 +738,60 @@
         }
       }
 
+      function openClearQueueModal() {
+        const label = filterLabels[currentFilter] || currentFilter;
+        const matchingCount = currentFilter === 'todas'
+          ? tasks.length
+          : tasks.filter(t => t.status === currentFilter).length;
+
+        if (matchingCount === 0) {
+          showToast(`Nenhuma tarefa encontrada com o filtro "${label}".`);
+          return;
+        }
+
+        clearQueueModalTitle.textContent = currentFilter === 'todas'
+          ? 'Limpar toda a fila'
+          : `Limpar fila (${label})`;
+
+        clearQueueModalMessage.textContent = currentFilter === 'todas'
+          ? `Tem certeza que deseja remover todas as ${matchingCount} tarefa(s) permanentemente da fila? Esta ação não pode ser desfeita.`
+          : `Tem certeza que deseja remover as ${matchingCount} tarefa(s) com status "${label}" permanentemente da fila? Esta ação não pode ser desfeita.`;
+
+        clearQueueModalEl.classList.remove('hidden');
+      }
+
+      function closeClearQueueModal() {
+        clearQueueModalEl.classList.add('hidden');
+      }
+
+      async function executeClearQueue() {
+        closeClearQueueModal();
+        try {
+          const url = currentFilter === 'todas'
+            ? '/tarefas'
+            : `/tarefas?status=${encodeURIComponent(currentFilter)}`;
+          const res = await fetch(url, { method: 'DELETE' });
+          if (!res.ok) throw new Error('Erro ao limpar tarefas da fila');
+          const data = await res.json();
+          const qtd = data.removidos !== undefined ? data.removidos : 0;
+
+          showToast(`Fila limpa com sucesso! (${qtd} tarefa(s) removida(s))`);
+
+          if (selectedTaskId) {
+            const task = tasks.find(t => t.id === selectedTaskId);
+            if (!task || currentFilter === 'todas' || task.status === currentFilter) {
+              selectedTaskId = null;
+            }
+          }
+
+          await carregarTarefas();
+          renderDetail();
+        } catch (err) {
+          console.error('Erro ao limpar fila:', err);
+          showToast('Falha ao limpar tarefas da fila.');
+        }
+      }
+
       // Event Listeners
       toggleRefreshBtn.addEventListener('click', () => {
         if (autoRefresh) stopPolling();
@@ -705,6 +815,7 @@
           });
           pill.className = 'filter-pill px-2.5 py-1 text-[12px] rounded-full font-medium transition-colors bg-blue-600 text-white border border-blue-500';
           currentFilter = pill.getAttribute('data-filter');
+          updateClearQueueButton();
           renderList();
         });
       });
@@ -731,6 +842,13 @@
       confirmDeleteBtn.addEventListener('click', executeDelete);
       deleteModalEl.addEventListener('click', (e) => {
         if (e.target === deleteModalEl) closeDeleteModal();
+      });
+
+      clearQueueBtn.addEventListener('click', openClearQueueModal);
+      cancelClearQueueBtn.addEventListener('click', closeClearQueueModal);
+      confirmClearQueueBtn.addEventListener('click', executeClearQueue);
+      clearQueueModalEl.addEventListener('click', (e) => {
+        if (e.target === clearQueueModalEl) closeClearQueueModal();
       });
 
       // Inicialização

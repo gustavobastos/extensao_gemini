@@ -1,7 +1,8 @@
 /**
  * Constantes de configuração da Extensão Chrome Gemini Bridge.
  */
-export const API_BASE_URL = "http://127.0.0.1:5000";
+import { BACKEND_PORT } from "./ports.js";
+export const API_BASE_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 export const ALARM_NAME = "poll_gemini_queue";
 export const POLL_INTERVAL_MINUTES = 0.5; // 30 segundos
 export const HTTP_TIMEOUT_MS = 5000;

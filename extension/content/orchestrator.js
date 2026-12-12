@@ -10,6 +10,21 @@ import { watchResearchCompletion, detectLimitReachedInDOM, LIMIT_REACHED_ERROR_C
 import { convertToMarkdown, findReportContainer } from "./markdownConverter.js";
 import { extractSources } from "./sourceExtractor.js";
 
+const submittedKeysByDoc = new WeakMap();
+
+function getSubmittedKeysForDoc(doc) {
+  let keys = submittedKeysByDoc.get(doc);
+  if (!keys) {
+    keys = new Set();
+    submittedKeysByDoc.set(doc, keys);
+  }
+  return keys;
+}
+
+function normalizePromptKey(prompt) {
+  return String(prompt || "").replace(/\s+/g, " ").trim();
+}
+
 const isNodeTest = typeof process !== "undefined" && Boolean(
   process?.env?.NODE_TEST || 
   process?.execArgv?.includes("--test") || 
@@ -104,6 +119,24 @@ export async function runContentAutomation(options = {}) {
       }
     } else {
       console.log(`[Bridge CS] Pesquisa direta iniciada (sem clicar em ferramentas ou menus adicionais).`);
+    }
+
+    // Trava contra dupla submissão da mesma tarefa ou mesmo prompt na mesma página
+    const docKeys = getSubmittedKeysForDoc(doc);
+    const taskLockKey = task.activeTaskId ? `task:${task.activeTaskId}` : null;
+    const promptLockKey = `prompt:${normalizePromptKey(task.activePrompt)}`;
+    if ((taskLockKey && docKeys.has(taskLockKey)) || docKeys.has(promptLockKey)) {
+      console.warn(`[Bridge CS] Trava acionada: tarefa ${task.activeTaskId} ou prompt idêntico já submetido neste documento. Abortando chamada duplicada.`);
+      return {
+        success: false,
+        reason: "DUPLICATE_SUBMISSION_BLOCKED",
+        taskId: task.activeTaskId
+      };
+    }
+    if (taskLockKey) docKeys.add(taskLockKey);
+    docKeys.add(promptLockKey);
+    if (typeof window !== "undefined") {
+      window.__geminiBridgePromptSubmitted = true;
     }
 
     // 4. Injeção e submissão do prompt com ritmo humano e desaceleração antes do clique
@@ -231,7 +264,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && !isNodeT
     window.__geminiBridgeAutomationStarted = true;
     const startAutomation = () =>
       runContentAutomation().catch((err) => {
-        window.__geminiBridgeAutomationStarted = false;
+        if (!window.__geminiBridgePromptSubmitted) {
+          window.__geminiBridgeAutomationStarted = false;
+        }
         console.error("[Bridge CS] Erro na execução:", err);
       });
 

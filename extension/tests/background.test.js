@@ -272,3 +272,47 @@ test("Service Worker: handlePollTick com activeTaskId sem activeTabId não busca
   assert.equal(finalState.activeTaskId, null);
   assert.equal(finalState.status, "IDLE");
 });
+
+test("Service Worker: trava de dispatchedTaskIds bloqueia re-execução da mesma tarefa no polling e GET_ACTIVE_TASK", async () => {
+  await setState({
+    activeTaskId: null,
+    activeTabId: null,
+    activePrompt: null,
+    status: "IDLE",
+    dispatchedTaskIds: ["task-lock-dup-1"]
+  });
+
+  let tabsCreated = 0;
+  const origTabsCreate = chrome.tabs.create;
+  chrome.tabs.create = (opts, cb) => {
+    tabsCreated++;
+    origTabsCreate(opts, cb);
+  };
+
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({
+      tarefa: { id: "task-lock-dup-1", prompt: "Prompt já despachado", status: "em_progresso" }
+    })
+  });
+
+  try {
+    await handlePollTick();
+    assert.equal(tabsCreated, 0, "Não deve abrir nova aba para tarefa já presente em dispatchedTaskIds");
+
+    // Mesmo se o estado estivesse em TAB_OPENED, GET_ACTIVE_TASK deve bloquear entrega repetida
+    await setState({
+      activeTaskId: "task-lock-dup-1",
+      activePrompt: "Prompt já despachado",
+      activeTabId: 400,
+      status: "TAB_OPENED",
+      dispatchedTaskIds: ["task-lock-dup-1"]
+    });
+
+    const claimRes = await handleRuntimeMessage({ type: "GET_ACTIVE_TASK" }, { tab: { id: 400 } });
+    assert.equal(claimRes.activeTaskId, null, "GET_ACTIVE_TASK deve bloquear tarefa já despachada");
+  } finally {
+    chrome.tabs.create = origTabsCreate;
+  }
+});

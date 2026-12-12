@@ -12,8 +12,16 @@ import { getState, setState, clearActiveTaskState } from "./state.js";
 import { fetchNextTask, reportTaskFailure, completeTask } from "./api.js";
 import { openGeminiTab, closeGeminiTab, isTabOpen, isTabClosedIntentionally } from "./tabManager.js";
 
+const MAX_DISPATCHED_HISTORY = 100;
+
 let isPolling = false;
 let taskClaimLock = Promise.resolve();
+
+function appendDispatchedTaskId(existingIds, taskId) {
+  const list = Array.isArray(existingIds) ? existingIds.filter((id) => id !== taskId) : [];
+  list.push(taskId);
+  return list.slice(-MAX_DISPATCHED_HISTORY);
+}
 
 /**
  * Trata o evento de alarme para consultar novas tarefas na fila do backend local
@@ -66,6 +74,20 @@ export async function handlePollTick() {
         return;
       }
 
+      // 3. Watchdog: tarefa presa em estados iniciais (aba aberta mas prompt nunca injetado)
+      const STARTUP_STATES = ["OPENING_TAB", "TAB_OPENED", "INJECTING_PROMPT"];
+      const STARTUP_TIMEOUT_MS = 2 * 60 * 1000;
+      const lastActivity = state.lastHeartbeatAt || state.startedAt;
+      if (STARTUP_STATES.includes(state.status) && lastActivity && now - lastActivity > STARTUP_TIMEOUT_MS) {
+        console.warn(`[Bridge SW] Watchdog: tarefa ${state.activeTaskId} presa em ${state.status}. Abortando.`);
+        await reportTaskFailure(state.activeTaskId, "STARTUP_TIMEOUT", `Tarefa presa em ${state.status} sem iniciar a pesquisa`);
+        if (state.activeTabId) {
+          await closeGeminiTab(state.activeTabId);
+        }
+        await clearActiveTaskState();
+        return;
+      }
+
       if (state.activeTabId) {
         const tabStillOpen = await isTabOpen(state.activeTabId);
         if (tabStillOpen) {
@@ -95,16 +117,31 @@ export async function handlePollTick() {
       return; // Fila vazia ou backend indisponível
     }
 
+    if (Array.isArray(state.dispatchedTaskIds) && state.dispatchedTaskIds.includes(task.id)) {
+      console.warn(`[Bridge SW] Trava acionada: tarefa ${task.id} já foi despachada anteriormente. Ignorando.`);
+      return;
+    }
+
     console.log(`[Bridge SW] Tarefa recebida: ${task.id}. Abrindo aba do Gemini...`);
 
+    const now = Date.now();
     try {
+      await setState({
+        activeTaskId: task.id,
+        activePrompt: task.prompt,
+        activeTabId: null,
+        status: "OPENING_TAB",
+        startedAt: now,
+        lastHeartbeatAt: now
+      });
+
       const tab = await openGeminiTab();
       await setState({
         activeTaskId: task.id,
         activePrompt: task.prompt,
         activeTabId: tab.id,
         status: "TAB_OPENED",
-        startedAt: Date.now(),
+        startedAt: now,
         lastHeartbeatAt: Date.now()
       });
       console.log(`[Bridge SW] Aba aberta (tabId: ${tab.id}) para tarefa ${task.id}.`);
@@ -222,7 +259,18 @@ export async function handleRuntimeMessage(message, sender) {
             status: currentState.status
           };
         }
-        await setState({ status: "INJECTING_PROMPT" });
+        if (Array.isArray(currentState.dispatchedTaskIds) && currentState.dispatchedTaskIds.includes(currentState.activeTaskId)) {
+          console.warn(`[Bridge SW] Trava acionada em GET_ACTIVE_TASK: tarefa ${currentState.activeTaskId} já foi entregue anteriormente.`);
+          return {
+            activeTaskId: null,
+            activePrompt: null,
+            status: currentState.status
+          };
+        }
+        await setState({
+          status: "INJECTING_PROMPT",
+          dispatchedTaskIds: appendDispatchedTaskId(currentState.dispatchedTaskIds, currentState.activeTaskId)
+        });
         return {
           activeTaskId: currentState.activeTaskId,
           activePrompt: currentState.activePrompt,
@@ -318,6 +366,19 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onInstalled) {
   chrome.runtime.onInstalled.addListener(() => {
     initExtension().catch((err) => console.error("[Bridge SW] Erro ao inicializar extensão:", err));
   });
+}
+
+if (typeof chrome !== "undefined" && chrome.runtime?.onStartup) {
+  chrome.runtime.onStartup.addListener(() => {
+    initExtension().catch((err) => console.error("[Bridge SW] Erro ao inicializar extensão:", err));
+  });
+}
+
+// Garante o alarme sempre que o Service Worker iniciar (ele pode ter sido perdido)
+if (typeof chrome !== "undefined" && chrome.alarms?.get) {
+  chrome.alarms.get(ALARM_NAME).then((a) => {
+    if (!a) return initExtension();
+  }).catch((err) => console.error("[Bridge SW] Erro ao verificar alarme:", err));
 }
 
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {

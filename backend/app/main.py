@@ -22,6 +22,7 @@ from backend.app.services import (
     criar_tarefa,
     deletar_tarefa,
     falhar_tarefa,
+    limpar_tarefas,
     listar_tarefas,
     obter_proxima_tarefa,
     obter_tarefa_por_id,
@@ -98,6 +99,20 @@ async def endpoint_listar_tarefas(status: Optional[str] = None):
     """Lista tarefas do banco de dados ordenadas por criação decrescente, com filtro opcional por status."""
     tarefas = await listar_tarefas(config.DB_PATH, status)
     return tarefas
+
+
+@app.delete(
+    "/tarefas",
+    tags=["Tarefas"],
+)
+async def endpoint_limpar_tarefas(status: Optional[str] = None):
+    """Remove tarefas do banco de dados, opcionalmente filtrando por status."""
+    removidos = await limpar_tarefas(config.DB_PATH, status)
+    return {
+        "status": "sucesso",
+        "mensagem": f"{removidos} tarefa(s) removida(s)",
+        "removidos": removidos,
+    }
 
 
 @app.delete(

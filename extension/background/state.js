@@ -8,7 +8,8 @@ export const DEFAULT_STATE = {
   activeTabId: null,
   activePrompt: null,
   status: "IDLE",
-  lastHeartbeatAt: null
+  lastHeartbeatAt: null,
+  dispatchedTaskIds: []
 };
 
 /**

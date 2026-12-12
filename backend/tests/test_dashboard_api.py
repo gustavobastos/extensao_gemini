@@ -85,3 +85,65 @@ async def test_deletar_tarefa(client: httpx.AsyncClient):
     # Consulta subsequente: deve retornar 404
     get_resp = await client.get(f"/tarefas/{task_id}")
     assert get_resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_limpar_tarefas_com_filtro_e_todas(client: httpx.AsyncClient):
+    """Valida a exclusão em lote de tarefas sem filtro (todas) e com filtro por status."""
+    # Cria tarefas com diferentes status
+    c1 = await client.post("/tarefas", json={"prompt": "Pendente 1"})
+    id1 = c1.json()["id"]
+
+    c2 = await client.post("/tarefas", json={"prompt": "Pendente 2"})
+    id2 = c2.json()["id"]
+
+    c3 = await client.post("/tarefas", json={"prompt": "Concluida 1"})
+    id3 = c3.json()["id"]
+    await client.post(
+        "/concluir-tarefa",
+        json={"id": id3, "markdown_relatorio": "# Concluída", "fontes": []},
+    )
+
+    c4 = await client.post("/tarefas", json={"prompt": "Falha 1"})
+    id4 = c4.json()["id"]
+    await client.post(
+        "/falha-tarefa",
+        json={"id": id4, "erro": "Erro simulado", "codigo": "ERR_TEST"},
+    )
+
+    # Verifica que existem 4 tarefas
+    resp_all = await client.get("/tarefas")
+    assert len(resp_all.json()) == 4
+
+    # 1. Limpa apenas concluídas via DELETE /tarefas?status=concluida
+    del_concluidas = await client.delete("/tarefas?status=concluida")
+    assert del_concluidas.status_code == 200
+    assert del_concluidas.json()["removidos"] == 1
+
+    # Verifica que restam 3 tarefas (as pendentes e a falha)
+    resp_rest = await client.get("/tarefas")
+    ids_restantes = [t["id"] for t in resp_rest.json()]
+    assert id3 not in ids_restantes
+    assert id1 in ids_restantes
+    assert id2 in ids_restantes
+    assert id4 in ids_restantes
+
+    # 2. Limpa pendentes via DELETE /tarefas?status=pendente
+    del_pendentes = await client.delete("/tarefas?status=pendente")
+    assert del_pendentes.status_code == 200
+    assert del_pendentes.json()["removidos"] == 2
+
+    # Verifica que resta apenas a falha
+    resp_falha = await client.get("/tarefas")
+    assert len(resp_falha.json()) == 1
+    assert resp_falha.json()[0]["id"] == id4
+
+    # 3. Limpa todas restantes sem filtro via DELETE /tarefas
+    del_all = await client.delete("/tarefas")
+    assert del_all.status_code == 200
+    assert del_all.json()["removidos"] == 1
+
+    # Fila completamente vazia
+    resp_empty = await client.get("/tarefas")
+    assert resp_empty.json() == []
+

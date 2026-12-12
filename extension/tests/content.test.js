@@ -314,4 +314,54 @@ describe("content.js: Orquestração integrada do Content Script", () => {
     assert.equal(reportedFailure?.error, "503_LIMIT_REACHED");
     assert.match(reportedFailure?.message || "", /Limite atingido/i);
   });
+
+  it("bloqueia segunda chamada de runContentAutomation para a mesma tarefa ou prompt no mesmo documento", async () => {
+    const { document } = setupDOMEnvironment("https://gemini.google.com/app");
+
+    const richTextarea = document.createElement("rich-textarea");
+    const input = document.createElement("div");
+    input.setAttribute("contenteditable", "true");
+    richTextarea.appendChild(input);
+
+    let sendClicks = 0;
+    const sendBtn = document.createElement("button");
+    sendBtn.setAttribute("aria-label", "Enviar");
+    sendBtn.addEventListener("click", () => {
+      sendClicks++;
+    });
+
+    document.body.appendChild(richTextarea);
+    document.body.appendChild(sendBtn);
+
+    const task = {
+      activeTaskId: "task-dup-cs-1",
+      activePrompt: "Prompt único no mesmo documento"
+    };
+
+    const first = await runContentAutomation({
+      doc: document,
+      currentUrl: "https://gemini.google.com/app",
+      chrome: chromeMock,
+      task,
+      stopAfterPlanApproval: true,
+      planTimeoutMs: 50,
+      allowDirectResponse: true
+    }).catch(() => null);
+
+    // Mesmo se chamado novamente no mesmo documento, deve ser bloqueado antes de injetar
+    const second = await runContentAutomation({
+      doc: document,
+      currentUrl: "https://gemini.google.com/app",
+      chrome: chromeMock,
+      task,
+      stopAfterPlanApproval: true,
+      planTimeoutMs: 50,
+      allowDirectResponse: true
+    });
+
+    assert.equal(sendClicks, 1, "O prompt só pode ser submetido uma vez no documento");
+    assert.equal(second.success, false);
+    assert.equal(second.reason, "DUPLICATE_SUBMISSION_BLOCKED");
+    assert.ok(first === null || first?.success === true);
+  });
 });
