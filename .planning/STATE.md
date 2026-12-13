@@ -84,6 +84,7 @@ None.
 | 2026-12-02 | 261202-59t | Corrigir causas de execucao duplicada de tarefas na extensao e backend | complete ✓ |
 | 2026-12-02 | 261202-8x2 | Adicionar trava persistente e no DOM contra chamadas duplicadas ao Gemini | complete ✓ |
 | 2026-12-13 | 261213-lgu | Gerenciar backend/run.py via PM2 com ecosystem.config.cjs | complete ✓ |
+| 2026-12-13 | fast | Documentar detalhes de subida e gerenciamento PM2 no README.md | complete ✓ |
 
 ## Session Continuity
 

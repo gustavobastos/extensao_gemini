@@ -53,6 +53,7 @@ flowchart LR
 - **Google Chrome** (versão 120 ou superior).
 - Conta Google autenticada em [gemini.google.com](https://gemini.google.com) (com acesso ao recurso Deep Research / Gemini Advanced).
 - **Python 3.10+** instalado no sistema.
+- **PM2** (opcional, recomendado para manter o backend rodando em background e reiniciar automaticamente no boot).
 
 ---
 
@@ -84,27 +85,51 @@ Instale as dependências:
 pip install -r backend/requirements.txt
 ```
 
-Inicie o servidor local manualmente (desenvolvimento com reload):
+#### Subir em background com PM2 (recomendado)
+
+O arquivo [`ecosystem.config.cjs`](ecosystem.config.cjs) na raiz do projeto gerencia `backend/run.py` sob o nome **`extensao-gemini-backend`**:
+
+```bash
+# 1. Subir o backend via PM2
+pm2 start ecosystem.config.cjs
+
+# 2. Salvar a lista de processos para restaurar automaticamente no boot
+pm2 save
+```
+
+> **Persistência no boot:** se o serviço de inicialização do PM2 ainda não estiver configurado na máquina, execute `pm2 startup` e siga o comando exibido antes de rodar `pm2 save`.
+
+**O que `ecosystem.config.cjs` configura automaticamente:**
+- **Interpretador Python:** detecta automaticamente a virtualenv na ordem `venv/bin/python` → `.venv/bin/python` → `backend/.venv/bin/python` (com fallback para `python3`).
+- **Ciclo de vida:** modo `fork`, `instances: 1`, `autorestart: true` e `kill_timeout: 5000`.
+- **Logs em tempo real:** executa Python sem buffer (`-u` e `PYTHONUNBUFFERED=1`).
+- **Shutdown/restart graciosos:** define `RELOAD=false` para desativar o subprocesso de auto-reload do Uvicorn sob o PM2.
+
+**Verificação e comandos úteis:**
+
+```bash
+# Status dos processos
+pm2 status
+
+# Verificar saúde da API (esperado: {"status":"ok"})
+curl http://127.0.0.1:5000/health
+
+# Acompanhar logs em tempo real
+pm2 logs extensao-gemini-backend
+
+# Reiniciar, parar ou remover o processo do PM2
+pm2 restart extensao-gemini-backend
+pm2 stop extensao-gemini-backend
+pm2 delete extensao-gemini-backend
+```
+
+#### Subir manualmente (desenvolvimento com auto-reload)
 
 ```bash
 python backend/run.py
 ```
 
-Ou gerencie o servidor em background com **PM2** (recomendado):
-
-```bash
-pm2 start ecosystem.config.cjs
-pm2 save
-```
-
-Comandos úteis do PM2:
-
-```bash
-pm2 status
-pm2 logs extensao-gemini-backend
-pm2 restart extensao-gemini-backend
-pm2 stop extensao-gemini-backend
-```
+Na execução manual, `RELOAD` fica ativo (`true`) por padrão.
 
 O servidor iniciará em `http://127.0.0.1:5000`. A documentação interativa Swagger estará disponível em:
 👉 **`http://127.0.0.1:5000/docs`**
@@ -268,6 +293,8 @@ extensao_gemini/
 │   │   ├── toolSelector.js   # Seleção automática da ferramenta Deep Research
 │   │   └── vendor/           # Biblioteca Turndown embarcada
 │   └── manifest.json         # Manifesto MV3 da extensão Chrome
+├── ecosystem.config.cjs      # Configuração PM2 do serviço extensao-gemini-backend
+├── ports.json                # Fonte única de configuração de host/porta do backend
 └── README.md
 ```
 
