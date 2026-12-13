@@ -4,8 +4,8 @@ milestone: v1.1
 milestone_name: Dashboard Web & Gerenciamento de Fila
 status: complete
 stopped_at: Phase 6 completed
-last_updated: "2026-11-20T23:28:30.000Z"
-last_activity: 2026-11-20 -- Bug de captura e conversão Turndown resolvido e verificado
+last_updated: "2026-12-13T18:30:00.000Z"
+last_activity: 2026-12-13 -- Backend (backend/run.py) configurado e gerenciado via PM2
 progress:
   total_phases: 6
   completed_phases: 6
@@ -83,6 +83,7 @@ None.
 | 2026-12-02 | 261201-vo0 | Detectar limite atingido na pagina de busca e retornar erro familia 500 | complete ✓ |
 | 2026-12-02 | 261202-59t | Corrigir causas de execucao duplicada de tarefas na extensao e backend | complete ✓ |
 | 2026-12-02 | 261202-8x2 | Adicionar trava persistente e no DOM contra chamadas duplicadas ao Gemini | complete ✓ |
+| 2026-12-13 | 261213-lgu | Gerenciar backend/run.py via PM2 com ecosystem.config.cjs | complete ✓ |
 
 ## Session Continuity
 
