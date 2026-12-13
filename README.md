@@ -84,10 +84,26 @@ Instale as dependências:
 pip install -r backend/requirements.txt
 ```
 
-Inicie o servidor local:
+Inicie o servidor local manualmente (desenvolvimento com reload):
 
 ```bash
 python backend/run.py
+```
+
+Ou gerencie o servidor em background com **PM2** (recomendado):
+
+```bash
+pm2 start ecosystem.config.cjs
+pm2 save
+```
+
+Comandos úteis do PM2:
+
+```bash
+pm2 status
+pm2 logs extensao-gemini-backend
+pm2 restart extensao-gemini-backend
+pm2 stop extensao-gemini-backend
 ```
 
 O servidor iniciará em `http://127.0.0.1:5000`. A documentação interativa Swagger estará disponível em:
@@ -273,6 +289,7 @@ pytest backend/tests/ -v
 - `HOST`: Host de bind do servidor (padrão: `127.0.0.1`).
 - `PORT`: Porta do servidor (padrão: `5000`).
 - `DATABASE_PATH`: Caminho absoluto ou relativo para o arquivo SQLite (padrão: `tarefas.db`).
+- `RELOAD`: Ativa/desativa o auto-reload do Uvicorn (padrão: `true` manualmente; `false` via `ecosystem.config.cjs` no PM2).
 
 ### Extensão (`extension/background/config.js`)
 - `API_BASE_URL`: Endereço base da API local (padrão: `http://127.0.0.1:5000`).

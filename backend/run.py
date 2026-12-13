@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -10,9 +11,10 @@ import uvicorn
 from backend.app import config
 
 if __name__ == "__main__":
+    reload_enabled = os.getenv("RELOAD", "true").lower() in ("1", "true", "yes")
     uvicorn.run(
         "backend.app.main:app",
         host=config.HOST,
         port=config.PORT,
-        reload=True,
+        reload=reload_enabled,
     )
